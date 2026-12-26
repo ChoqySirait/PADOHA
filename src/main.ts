@@ -1,28 +1,48 @@
+import './ui/fonts';
+import './ui/styles.css';
+import { getCopy } from './core/i18n';
 import { GameLoop } from './core/loop';
-import { SettingsStore } from './core/settings';
 import { readSeedFromUrl } from './core/rng';
+import { SettingsStore } from './core/settings';
 import { CameraMode } from './render/camera';
 import { RenderEngine, isWebGL2Available } from './render/engine';
+import { AppShell } from './ui/app';
 import { DebugOverlay } from './ui/debug';
 
 const canvas = document.getElementById('c') as HTMLCanvasElement;
 const params = new URLSearchParams(location.search);
 readSeedFromUrl(location.search, 7);
 
+const store = new SettingsStore(params.get('kualitas'));
+
 if (!isWebGL2Available(canvas)) {
+  const copy = getCopy(store.current.locale);
   const msg = document.createElement('div');
-  msg.style.cssText =
-    'position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:24px;background:#0a0d14;color:#ede3d0;font-family:sans-serif;text-align:center;line-height:1.5';
-  msg.textContent = 'Browser ini belum mendukung WebGL2. Silakan perbarui browser atau aktifkan akselerasi grafis untuk menjalankan PADOHA.';
+  msg.className = 'status-banner';
+  msg.textContent = copy.webgl2Missing;
   document.body.append(msg);
 } else {
-  const store = new SettingsStore(params.get('kualitas'));
   const cameraParam = params.get('kamera');
   const stillParam = params.get('t');
+  const showUiWithStill = params.get('ui') === '1';
   const debugEnabled = params.get('debug') === '1';
+  const staticMode = stillParam !== null && !showUiWithStill;
 
   const initialMode: CameraMode = cameraParam === 'judul' ? 'title' : stillParam !== null ? 'proof' : 'title';
-  const engine = new RenderEngine(canvas, store.current, initialMode);
+  let app: AppShell | null = null;
+  let loop: GameLoop | null = null;
+
+  const engine = new RenderEngine(canvas, store.current, initialMode, {
+    onContextLost: () => {
+      loop?.setPaused(true);
+      app?.showContextLost(true);
+    },
+    onContextRestored: () => {
+      app?.showContextLost(false);
+      loop?.setPaused(false);
+    },
+  });
+
   const debug = debugEnabled ? new DebugOverlay(document.body) : null;
 
   store.subscribe((next) => {
@@ -40,7 +60,7 @@ if (!isWebGL2Available(canvas)) {
     }
   });
 
-  if (stillParam !== null) {
+  if (staticMode) {
     const t = Number(stillParam);
     (window as unknown as { shot: (time: number) => void }).shot = (time: number) => {
       engine.renderStatic(time);
@@ -49,15 +69,18 @@ if (!isWebGL2Available(canvas)) {
     engine.renderStatic(t);
     debug?.update({ fps: 0, p95Ms: 0, lastFrameMs: 0 }, engine.getStats(), true);
   } else {
-    const loop = new GameLoop({
+    app = new AppShell(store, engine);
+    loop = new GameLoop({
       step: (dt) => engine.step(dt),
       render: (_alpha, simTime, frameMs) => {
         engine.renderFrame(simTime, frameMs);
-        debug?.update(loop.getMetrics(), engine.getStats());
+        debug?.update(loop!.getMetrics(), engine.getStats());
       },
     });
-    void engine.warmup().then(() => {
-      loop.start();
+    const fontsReady = document.fonts ? document.fonts.ready : Promise.resolve();
+    void Promise.all([engine.warmup(), fontsReady]).then(() => {
+      loop!.start();
+      app!.finishLoading();
     });
   }
 }
