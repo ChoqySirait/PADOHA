@@ -1,5 +1,16 @@
+import { Vector3 } from 'three';
+
+export interface SharedUniforms {
+  readonly uTime: { value: number };
+  readonly uSunDir: { value: Vector3 };
+  readonly uStorm: { value: number };
+}
+
 /** Langit dan kabut memakai fungsi yang sama supaya horizon menyatu. */
 export const ATMOSPHERE_GLSL = /* glsl */ `
+#ifndef FBM_OCTAVES
+#define FBM_OCTAVES 5
+#endif
 uniform vec3 uSunDir;
 vec3 skyColor(vec3 d) {
   float y = max(d.y, 0.0);
@@ -26,5 +37,13 @@ float noise(vec2 p) {
   vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
 }
-float fbm(vec2 p) { float a = 0.5, s = 0.0; for (int i = 0; i < 5; i++) { s += a * noise(p); p = mat2(1.6, 1.2, -1.2, 1.6) * p; a *= 0.5; } return s; }
+float fbm(vec2 p) {
+  float a = 0.5, s = 0.0;
+  for (int i = 0; i < FBM_OCTAVES; i++) {
+    s += a * noise(p);
+    p = mat2(1.6, 1.2, -1.2, 1.6) * p;
+    a *= 0.5;
+  }
+  return s;
+}
 `;
