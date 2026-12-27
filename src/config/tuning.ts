@@ -1,0 +1,27 @@
+/** Seluruh angka rasa permainan. Ubah di sini, bukan di logika. */
+export const FLIGHT = {
+  cruise: 26, boost: 46, accel: 40, brake: 26,
+  yawRate: 1.92, pitchRate: 1.4, maxPitch: 1.2, maxRoll: 1.05, inputDamp: 9,
+  dashSpeed: 90, dashTime: 0.28, dashCooldown: 1.2,
+  windMax: 100, windBoost: 22, windRegen: 10, windSkim: 30, skimHeight: 2.6,
+  floor: 1.1, ceiling: 95,
+  arenaX: 0, arenaZ: -115, arenaRadius: 235,
+  guardTime: 0.32, guardCooldown: 0.6, invulnerable: 1.2,
+} as const;
+
+export const ORBIT = { reach: 10, offset: 5, speed: 30, turnRate: 4.2, halfLength: 12, minGap: 0.5 } as const;
+
+export const DRAGON = {
+  segments: 128, spacing: 1.55,
+  ringX: 0, ringZ: -150, ringRadius: 95, archLength: 62, archHeight: 13.5, archOffset: -2.5,
+  neck: 34, swimSpeed: 9, boundSlow: 1.4, holdSpeed: 0.8,
+  swimMin: 4.5, riseTime: 1.9, aimTime: 1.0, shotGap: 0.6, holdTime: 3.2, sinkTime: 1.7, stunTime: 4.2,
+} as const;
+
+export const FIREBALL = { pool: 12, speed: 40, homing: 0.55, radius: 1.7, life: 7, returnSpeed: 85 } as const;
+
+/** Leher, lengkung pertama, dan lengkung kedua: semuanya di atas air saat leher terangkat. */
+export const KNOT_SEGMENTS = [17, 61, 108] as const;
+/** Lilitan yang dibutuhkan ikatan pertama, kedua, dan ketiga. */
+export const KNOT_TURNS = [1, 2, 3] as const;
+export const MAX_FEATHERS = 5;

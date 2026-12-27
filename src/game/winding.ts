@@ -14,6 +14,8 @@ export class WindingTracker {
     private readonly maxRadius: number,
     private readonly halfLength: number,
     private readonly decayPerSecond = 1.5,
+    /** Jumlah lilitan sampai terikat. */
+    public turns: number = 1,
   ) {}
 
   /** axis harus ternormalisasi. Mengembalikan progres 0..1. */
@@ -41,7 +43,14 @@ export class WindingTracker {
   }
 
   get progress(): number {
-    return Math.min(1, Math.abs(this.angle) / (Math.PI * 2));
+    return Math.min(1, Math.abs(this.angle) / (Math.PI * 2 * this.turns));
+  }
+
+  /** Luruh saat titik ikat menyelam. */
+  decay(dt: number): number {
+    this.hasPrev = false;
+    this.angle = Math.sign(this.angle) * Math.max(0, Math.abs(this.angle) - this.decayPerSecond * dt);
+    return this.progress;
   }
 
   reset(): void {

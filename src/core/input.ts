@@ -1,0 +1,158 @@
+export interface ControlState {
+  /** -1 kiri .. 1 kanan */
+  x: number;
+  /** -1 turun .. 1 naik */
+  y: number;
+  boost: boolean;
+  dash: boolean;
+  guard: boolean;
+}
+
+const DEAD = 0.05;
+const curve = (v: number): number => {
+  const a = Math.abs(v);
+  if (a < DEAD) return 0;
+  return Math.sign(v) * Math.pow(Math.min(1, (a - DEAD) / (1 - DEAD)), 1.35);
+};
+
+/** Menyatukan mouse, keyboard, sentuh, dan gamepad menjadi satu keadaan. */
+export class InputController {
+  enabled = false;
+  sensitivity = 1;
+  invertY = false;
+  readonly state: ControlState = { x: 0, y: 0, boost: false, dash: false, guard: false };
+
+  private readonly keys = new Set<string>();
+  private mouseX = 0;
+  private mouseY = 0;
+  private mouseBoost = false;
+  private dashQueued = false;
+  private guardQueued = false;
+  private stickId = -1;
+  private stickX = 0;
+  private stickY = 0;
+  private stickStartX = 0;
+  private stickStartY = 0;
+  private touchBoostId = -1;
+  private lastTap = -1e9;
+  private padDash = false;
+  private padGuard = false;
+
+  constructor(target: HTMLElement) {
+    addEventListener('keydown', this.onKeyDown);
+    addEventListener('keyup', this.onKeyUp);
+    addEventListener('blur', this.release);
+    target.addEventListener('pointerdown', this.onPointerDown);
+    addEventListener('pointermove', this.onPointerMove);
+    addEventListener('pointerup', this.onPointerUp);
+    addEventListener('pointercancel', this.onPointerUp);
+    target.addEventListener('contextmenu', (e) => e.preventDefault());
+  }
+
+  readonly release = (): void => {
+    this.keys.clear();
+    this.mouseBoost = false;
+    this.stickId = this.touchBoostId = -1;
+    this.stickX = this.stickY = this.mouseX = this.mouseY = 0;
+    this.dashQueued = this.guardQueued = false;
+  };
+
+  /** Dipanggil sekali per langkah simulasi. Dash dan guard hanya aktif satu langkah. */
+  sample(): ControlState {
+    const s = this.state;
+    if (!this.enabled) {
+      s.x = s.y = 0;
+      s.boost = s.dash = s.guard = false;
+      return s;
+    }
+    const k = (a: string, b: string): number => (this.keys.has(a) || this.keys.has(b) ? 1 : 0);
+    let x = k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft');
+    let y = k('KeyW', 'ArrowUp') - k('KeyS', 'ArrowDown');
+    if (x === 0 && y === 0) {
+      x = this.stickId >= 0 ? this.stickX : curve(this.mouseX);
+      y = this.stickId >= 0 ? this.stickY : curve(this.mouseY);
+    }
+    let boost = this.mouseBoost || this.touchBoostId >= 0 || k('ShiftLeft', 'ShiftRight') > 0;
+
+    const pad = typeof navigator.getGamepads === 'function' ? navigator.getGamepads().find((p) => p?.connected) : null;
+    if (pad) {
+      const px = curve(pad.axes[0] ?? 0);
+      const py = curve(-(pad.axes[1] ?? 0));
+      if (px !== 0 || py !== 0) {
+        x = px;
+        y = py;
+      }
+      boost ||= (pad.buttons[7]?.value ?? 0) > 0.3;
+      const dash = pad.buttons[0]?.pressed ?? false;
+      const guard = pad.buttons[2]?.pressed ?? false;
+      this.dashQueued ||= dash && !this.padDash;
+      this.guardQueued ||= guard && !this.padGuard;
+      this.padDash = dash;
+      this.padGuard = guard;
+    }
+    s.x = Math.max(-1, Math.min(1, x * this.sensitivity));
+    s.y = Math.max(-1, Math.min(1, y * this.sensitivity)) * (this.invertY ? -1 : 1);
+    s.boost = boost;
+    s.dash = this.dashQueued;
+    s.guard = this.guardQueued;
+    this.dashQueued = this.guardQueued = false;
+    return s;
+  }
+
+  private readonly onKeyDown = (e: KeyboardEvent): void => {
+    if (!this.enabled) return;
+    if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
+    if (e.repeat) return;
+    this.keys.add(e.code);
+    if (e.code === 'Space') this.dashQueued = true;
+    if (e.code === 'KeyE') this.guardQueued = true;
+  };
+
+  private readonly onKeyUp = (e: KeyboardEvent): void => {
+    this.keys.delete(e.code);
+  };
+
+  private readonly onPointerDown = (e: PointerEvent): void => {
+    if (!this.enabled) return;
+    if (e.pointerType !== 'touch') {
+      if (e.button === 0) this.mouseBoost = true;
+      if (e.button === 2) this.guardQueued = true;
+      return;
+    }
+    if (e.clientX < innerWidth * 0.5) {
+      this.stickId = e.pointerId;
+      this.stickStartX = e.clientX;
+      this.stickStartY = e.clientY;
+      this.stickX = this.stickY = 0;
+    } else if (e.clientY < innerHeight * 0.5) {
+      this.guardQueued = true;
+    } else {
+      if (e.timeStamp - this.lastTap < 280) this.dashQueued = true;
+      this.lastTap = e.timeStamp;
+      this.touchBoostId = e.pointerId;
+    }
+  };
+
+  private readonly onPointerMove = (e: PointerEvent): void => {
+    if (e.pointerType !== 'touch') {
+      const r = Math.min(innerWidth, innerHeight) * 0.42;
+      this.mouseX = Math.max(-1, Math.min(1, (e.clientX - innerWidth / 2) / r));
+      this.mouseY = Math.max(-1, Math.min(1, (innerHeight / 2 - e.clientY) / r));
+    } else if (e.pointerId === this.stickId) {
+      this.stickX = curve(Math.max(-1, Math.min(1, (e.clientX - this.stickStartX) / 70)));
+      this.stickY = curve(Math.max(-1, Math.min(1, (this.stickStartY - e.clientY) / 70)));
+    }
+  };
+
+  private readonly onPointerUp = (e: PointerEvent): void => {
+    if (e.pointerType !== 'touch') {
+      if (e.button === 0) this.mouseBoost = false;
+      return;
+    }
+    if (e.pointerId === this.stickId) {
+      this.stickId = -1;
+      this.stickX = this.stickY = 0;
+    }
+    if (e.pointerId === this.touchBoostId) this.touchBoostId = -1;
+  };
+}
