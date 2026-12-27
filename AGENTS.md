@@ -14,11 +14,11 @@ Satu game 3D web berdurasi 8-10 menit yang terasa seperti karya studio kecil. Se
 - Audio memakai Web Audio API langsung. Fisika ditulis sendiri (terbang, bola, ketinggian air), tanpa engine fisika.
 
 ## Struktur
-- `src/core/`   loop, input, audio, penyimpanan, kualitas adaptif, RNG berbenih
+- `src/core/`   loop, input, audio, penyimpanan, kualitas adaptif, RNG berbenih; `director.ts` menghubungkan aturan, gambar, suara, dan HUD
 - `src/game/`   logika murni tanpa akses DOM maupun renderer; wajib bisa dites
 - `src/render/` mesh, shader, partikel, kamera, post-processing
 - `src/ui/`     HUD dan menu (HTML + CSS)
-- `src/config/` semua angka tuning; tidak ada angka ajaib tersebar di logika
+- `src/config/` semua angka tuning (`tuning.ts` untuk rasa main, `graphics.ts` untuk kualitas); tidak ada angka ajaib tersebar di logika
 - Maksimal sekitar 300 baris per file.
 
 ## Aturan kode
@@ -30,16 +30,18 @@ Satu game 3D web berdurasi 8-10 menit yang terasa seperti karya studio kecil. Se
 - Semua acak memakai RNG berbenih agar bisa diulang.
 - Tangani `webglcontextlost`, tab tersembunyi (jeda otomatis), dan browser tanpa WebGL2 (pesan yang jelas).
 
-## Mode uji (wajib ada sejak Fase 1)
-Parameter URL: `?debug=1` (fps, draw call, segitiga, panel tuning), `?babak=1|2|3|4`, `?seed=7`, `?kualitas=rendah|sedang|tinggi`, `?autopilot=1` (burung terbang sendiri di jalur tetap untuk tangkapan layar). Tidak ada yang tampil tanpa parameter ini.
+## Parameter URL
+`?debug=1` (fps, draw call, preset, GPU), `?seed=7`, `?kualitas=rendah|sedang|tinggi|ultra|otomatis`, `?autopilot=1` (bermain sendiri), `?uji=1` (waktu dimajukan manual lewat `window.padoha`).
 
-## Cara memeriksa hasil
-Sebelum menyatakan sebuah tugas selesai:
-1. `npm run check` lulus.
-2. Buka di browser, mainkan, dan ambil tangkapan layar 1920x1080 dan 390x844 lanskap (844x390).
-3. Lihat tangkapan layarnya dengan mata kritikus. Bandingkan dengan `docs/konsep.jpg`: komposisi, kontras, keterbacaan burung, banding warna, objek menembus, tepi bergerigi. Tulis 3 kelemahan terbesar, perbaiki, ulangi minimal 2 putaran.
-4. Konsol tanpa error dan tanpa peringatan shader.
-5. Laporkan angka yang benar-benar diukur. Kalau tidak bisa mengukur sesuatu, katakan begitu. Jangan menulis "60 FPS" tanpa mengukurnya.
+## Mode cepat (berlaku selalu, kecuali pemilik meminta lain)
+- Tulis kode langsung. JANGAN membuka browser, mengambil tangkapan layar, menjalankan dev server, atau menulis tes baru selama pengerjaan.
+- Satu-satunya pemeriksaan lokal: `npm run check`, sekali, tepat sebelum push. Kalau gagal, perbaiki penyebabnya lalu ulangi.
+- Tes yang sudah ada tidak boleh dihapus atau dilonggarkan supaya lulus.
+- Pemilik yang menilai tampilan, suara, dan rasa main lewat situs yang sudah terbit.
+- Jangan melaporkan hasil visual atau FPS yang tidak kamu lihat atau ukur. Tulis "belum dilihat".
+
+## Bagian yang sudah disetel, jangan ditulis ulang
+`dragon-skin.ts`, `dragon-head.ts`, `water.ts`, `particles.ts`, `reflection.ts`, `synth.ts`, dan `audio.ts` sudah disetel dengan melihat dan mengukur hasilnya. Tambahkan di sekitarnya. Ubah isinya hanya kalau tugas memintanya, sekecil mungkin.
 
 ## Arah visual
 - Palet: malam #0A0D14, air #06222A, kabut #C98A5B, bara #FF6A1A, cahaya #F2A541, tulang #EDE3D0.

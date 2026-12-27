@@ -39,9 +39,9 @@ Burung selalu maju sendiri. Pilihan "balik sumbu Y" wajib ada. Kendali harus bis
 
 **Kibas Sayap:** jendela 0,25 s, jeda 0,6 s. Kena tepat: bola api berbalik dan naga oleng 3 s.
 
-**Naga:** 128 ruas, jarak 1,55 m, jari-jari badan terbesar sekitar 4,3 m.
+**Naga:** 128 ruas, jarak 1,55 m, jari-jari terbesar sekitar 4,3 m. Badan meluncur di lintasan melengkung keluar-masuk air, leher terangkat saat menyerang.
 
-**Lilitan:** titik ikat ditandai cincin cahaya pada tubuh naga. `WindingTracker(minRadius = r + 0,5, maxRadius = r + 10, setengahPanjang = 12)`. Satu lilitan 360° = terikat. Boleh dua arah. Keluar zona: progres luruh 1,5 rad/s.
+**Ikatan:** tiga titik di leher, lengkung pertama, dan lengkung kedua. Boleh berurutan apa saja. Ikatan pertama butuh 1 lilitan, kedua 2, ketiga 3. Selama dililit, laju naga tertahan. Di luar zona atau saat menyelam, progres luruh.
 
 **Bantuan orbit (penting):** pada jarak 9 m dan laju 26 m/s, burung butuh belok sekitar 165°/s, melebihi batas normal 110°/s. Jadi saat berada di zona ikat dan menahan boost: laju dibatasi 30 m/s, batas belok naik ke 240°/s, dan jarak ditarik lembut ke r + 5 m. Pemain tetap merasa mengendalikan, dan melepas boost langsung membebaskan burung.
 
@@ -100,3 +100,14 @@ Kurangi gerak (ikuti `prefers-reduced-motion`), penggeser guncangan, matikan ger
 
 ## 14. Sengaja tidak dibuat di v1
 Multiplayer, papan skor daring, akun, senjata, toko, peningkatan karakter, level tambahan, mode tak berujung.
+
+## 15. Status
+| Sudah ada | Belum ada |
+|---|---|
+| Terbang, boost, Lesat, Kibas Sayap, Angin, batas arena | Sapuan ekor, gelombang gempa, pusaran |
+| Naga hidup: berenang, mengintai, membidik, menembak, oleng, terikat | Empat babak dengan suasana berbeda |
+| Tiga ikatan, menang, kalah, main lagi | Titik simpan, tingkat Santai |
+| Pantulan air, buih, riak, percikan, kabut, abu, bara, api, asap, kilat | Hujan, retakan magma, pulau yang naik |
+| Angin, ombak, raungan, api, guntur, gong, gendang bertingkat | Suling, tombol sentuh yang terlihat, rilis 1.0 |
+
+Semua angka rasa main ada di `src/config/tuning.ts`. Angka itu lebih baru daripada bagian 5 kalau keduanya berbeda.

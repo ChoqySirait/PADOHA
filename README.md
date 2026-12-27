@@ -4,7 +4,16 @@ Game aksi terbang 3D di browser. Kamu adalah burung layang-layang cahaya yang ha
 
 ![Konsep visual](docs/konsep.jpg)
 
-Status: dalam pengembangan. Yang ada sekarang adalah adegan bukti konsep, belum bisa dimainkan.
+## Kendali
+
+| Aksi | Keyboard dan mouse | Gamepad | Sentuh |
+|---|---|---|---|
+| Arah | Mouse atau WASD | Stik kiri | Geser di kiri layar |
+| Boost dan melilit | Tahan klik kiri atau Shift | RT | Tahan di kanan bawah |
+| Lesat | Spasi | A | Ketuk dua kali di kanan bawah |
+| Kibas Sayap | Klik kanan atau E | X | Ketuk di kanan atas |
+
+Dekati cincin cahaya di tubuh naga, tahan boost, dan lilit sampai terikat. Pantulkan bola apinya untuk membuatnya oleng.
 
 ## Menjalankan
 
