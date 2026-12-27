@@ -1,115 +1,156 @@
-import { DataTexture, Mesh, PlaneGeometry, Scene, ShaderMaterial, Vector3 } from 'three';
+import { DataTexture, Matrix4, Mesh, PlaneGeometry, Scene, ShaderMaterial, Texture, Vector3, Vector4 } from 'three';
 import { WaterDetailConfig } from '../config/graphics';
 import { WAVE_GLSL } from '../game/waves';
 import { ATMOSPHERE_GLSL, SharedUniforms } from './atmosphere';
-import { SPINE_GLSL } from './dragon';
 
 const WATER_VERT = /* glsl */ `
 ${WAVE_GLSL}
 uniform float uTime, uStorm;
 varying vec3 vW;
 void main() {
+  // Jaring rapat di dekat kamera dan renggang di kejauhan, mengikuti kamera.
   vec3 p = position;
   float r = length(p.xz) / 750.0;
-  p.xz *= mix(0.25, 1.0, r);
-  vW = (modelMatrix * vec4(p, 1.0)).xyz;
-  vW.y = waveHeight(vW.xz, uTime, uStorm);
+  p.xz *= mix(0.06, 1.35, clamp(r, 0.0, 1.0) * clamp(r, 0.0, 1.0) * 0.6 + clamp(r, 0.0, 1.0) * 0.4);
+  vW = p + vec3(cameraPosition.x, 0.0, cameraPosition.z);
+  float far = smoothstep(900.0, 250.0, length(p.xz));
+  vW.y = waveHeight(vW.xz, uTime, uStorm) * far;
   gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0);
 }`;
 
 const WATER_FRAG = /* glsl */ `
 ${ATMOSPHERE_GLSL}
 ${WAVE_GLSL}
-${SPINE_GLSL}
+uniform sampler2D uRipple, uMirror;
+uniform mat4 uMirrorMat;
 uniform float uTime, uStorm;
 uniform vec3 uBird;
+uniform vec4 uCross[8];
+uniform vec4 uFire[4];
 varying vec3 vW;
 void main() {
   vec3 V = cameraPosition - vW;
   float dist = length(V);
   V /= dist;
-  float e = 0.35;
+  float near = 1.0 / (1.0 + dist * 0.010);
+  float e = 0.25 + dist * 0.004;
   float h0 = waveHeight(vW.xz, uTime, uStorm);
-  vec3 n = vec3(
-    h0 - waveHeight(vW.xz + vec2(e, 0.0), uTime, uStorm),
-    e,
-    h0 - waveHeight(vW.xz + vec2(0.0, e), uTime, uStorm)
-  );
+  vec2 big = vec2(h0 - waveHeight(vW.xz + vec2(e, 0.0), uTime, uStorm), h0 - waveHeight(vW.xz + vec2(0.0, e), uTime, uStorm)) / e;
+  vec2 P = vW.xz;
+  vec4 r1 = texture2D(uRipple, P * 0.021 + uTime * vec2(0.013, 0.009));
+  vec4 r2 = texture2D(uRipple, P * 0.067 * mat2(0.8, 0.6, -0.6, 0.8) + uTime * vec2(-0.021, 0.026));
 #if WATER_DETAIL_NORMAL == 1
-  float k = 1.0 / (1.0 + dist * 0.012);
-  vec2 q = vW.xz * 0.55;
-  float a1 = fbm(q + uTime * 0.35);
-  float a2 = fbm(q + vec2(0.35, 0.0) + uTime * 0.35);
-  float a3 = fbm(q + vec2(0.0, 0.35) + uTime * 0.35);
-  n = normalize(n + vec3(a1 - a2, 0.0, a1 - a3) * 0.55 * k);
+  vec4 r3 = texture2D(uRipple, P * 0.23 * mat2(0.3, 0.95, -0.95, 0.3) + uTime * vec2(0.055, -0.035));
 #else
-  n = normalize(n);
+  vec4 r3 = vec4(0.5);
 #endif
-  float fr = 0.03 + 0.97 * pow(1.0 - max(dot(n, V), 0.0), 5.0);
-  vec3 R = reflect(-V, n);
-  R.y = abs(R.y);
-  vec3 deep = vec3(0.006, 0.028, 0.038);
-  vec3 sss = vec3(0.02, 0.13, 0.12) * smoothstep(0.1, 1.3, h0) * (0.4 + pow(max(dot(-V, uSunDir), 0.0), 3.0));
-  vec3 c = mix(deep + sss, skyColor(R), fr);
-  c += vec3(1.0, 0.5, 0.2) * pow(max(dot(R, uSunDir), 0.0), 260.0) * 3.0;
-  float near = 1e9;
-  for (int i = 0; i < SPINE_FOAM_SAMPLES; i++) {
-    int idx = min(i * SPINE_FOAM_STEP, 127);
-    vec4 s = texelFetch(uSpine, ivec2(idx, 0), 0);
-    vec3 dl = s.xyz - vW;
-    float d2 = length(vec3(dl.xz, dl.y)) - s.w;
-    near = min(near, d2);
+  float gust = smoothstep(0.35, 0.75, texture2D(uRipple, P * 0.0032 + uTime * vec2(0.006, 0.003)).a);
+  vec2 fine = ((r1.rg - 0.5) * 0.55 + (r2.rg - 0.5) * 0.75 + (r3.rg - 0.5) * 0.6 * near) * mix(0.55, 1.25, gust) * (0.75 + 0.35 * uStorm);
+  vec2 slope = big + fine * (0.35 + 0.65 * near);
+
+  // Riak melingkar dari badan naga yang menembus permukaan.
+  float foam = 0.0, wet = 0.0;
+  for (int i = 0; i < 8; i++) {
+    vec4 k = uCross[i];
+    if (k.w < 0.01) continue;
+    vec2 d = P - k.xy; float l = length(d);
+    float edge = l - k.z * 1.05;
+    float ring = sin(l * 1.7 - uTime * 6.5) * exp(-max(edge, 0.0) * 0.11) * 0.32 * k.w;
+    slope += d / max(l, 0.1) * ring;
+    foam += k.w * (smoothstep(3.6, 0.0, edge) + 0.75 * smoothstep(15.0, 2.0, edge) * (0.5 + 0.5 * sin(l * 0.8 - uTime * 3.2)));
+    wet += k.w * exp(-max(edge, 0.0) * 0.22);
   }
-  float fn = fbm(vW.xz * 0.9 - uTime * 0.5);
-  float fo = smoothstep(6.5, 0.0, near + fn * 8.0 - 2.0) + 0.6 * smoothstep(0.55, 0.75, fn) * smoothstep(16.0, 3.0, near);
-  c = mix(c, vec3(0.95, 0.72, 0.58), min(fo, 1.0) * 0.8);
-  c += vec3(1.0, 0.22, 0.03) * 0.10 * exp(-max(near, 0.0) * 0.16);
-  vec3 L = uBird - vW;
-  float b = dot(L, L);
-  c += vec3(1.0, 0.62, 0.25) * pow(max(dot(R, normalize(L)), 0.0), 30.0) * 9.0 / (1.0 + b * 0.02);
+  vec3 n = normalize(vec3(slope.x, 1.0, slope.y));
+  float nv = max(dot(n, V), 0.0);
+  float fr = 0.02 + 0.98 * pow(1.0 - nv, 5.0);
+  fr = mix(fr, min(fr, 0.62), smoothstep(0.0, 300.0, dist) * 0.5);
+
+  vec3 R = reflect(-V, n);
+  R.y = abs(R.y) + 0.015;
+  vec3 mirror = skyColor(normalize(R));
+#if WATER_REFLECTION == 1
+  vec4 m = uMirrorMat * vec4(vW.x, 0.0, vW.z, 1.0);
+  vec2 uv = m.xy / m.w + slope * vec2(0.085, 0.16) * (0.45 + 0.55 * near);
+  vec2 inside = smoothstep(vec2(-0.02), vec2(0.14), uv) * smoothstep(vec2(1.02), vec2(0.86), uv);
+  mirror = mix(mirror, texture2D(uMirror, clamp(uv, 0.002, 0.998)).rgb, inside.x * inside.y);
+#endif
+
+  float back = pow(max(dot(-V, normalize(vec3(uSunDir.x, 0.0, uSunDir.z))), 0.0), 3.0);
+  float crest = smoothstep(0.1, 1.5 * uStorm, h0);
+  vec3 deep = mix(vec3(0.004, 0.020, 0.027), vec3(0.010, 0.040, 0.044), gust);
+  vec3 sss = vec3(0.022, 0.150, 0.128) * crest * (0.25 + 1.3 * back) + vec3(0.30, 0.15, 0.05) * crest * back * 0.35;
+  vec3 c = mix(deep + sss, mirror, fr);
+
+  // Kilau matahari pecah menjadi butiran karena riak halus.
+  vec3 H = normalize(V + uSunDir);
+  float sp = pow(max(dot(n, H), 0.0), 900.0) * 26.0 + pow(max(dot(n, H), 0.0), 140.0) * 1.5;
+  c += vec3(1.0, 0.56, 0.26) * sp * (0.4 + fr);
+
+  // Buih: jaring di puncak ombak dan di sekitar naga.
+  float web = texture2D(uRipple, P * 0.085 + uTime * vec2(0.012, 0.018)).b;
+  float web2 = texture2D(uRipple, P * 0.27 - uTime * vec2(0.02, 0.011)).b;
+  float cap = smoothstep(0.62, 1.0, h0 / (1.02 * uStorm)) * smoothstep(0.9, 1.6, uStorm) * 0.8;
+  float amount = clamp(foam + cap, 0.0, 1.35);
+  float lace = web * 0.62 + web2 * 0.42 + r2.a * 0.22;
+  float f = smoothstep(1.02 - amount * 0.80, 1.55 - amount * 0.62, lace + amount * 0.24);
+  f = max(f, clamp(foam - 0.75, 0.0, 1.0) * 0.55) * (0.55 + 0.45 * web2);
+  vec3 foamCol = (vec3(0.36, 0.40, 0.48) + vec3(1.15, 0.62, 0.34) * (0.35 + 0.65 * max(uSunDir.y * 3.0, 0.0))) * (0.6 + 0.4 * web2) + uFlash * 0.5;
+  c = mix(c, foamCol, clamp(f, 0.0, 1.0) * 0.82);
+  c += vec3(0.75, 0.13, 0.015) * wet * 0.07;
+
+  vec3 L = uBird - vW; float b = dot(L, L);
+  c += vec3(1.0, 0.62, 0.25) * pow(max(dot(normalize(R), normalize(L)), 0.0), 40.0) * 7.0 / (1.0 + b * 0.02);
+  for (int i = 0; i < 4; i++) {
+    vec3 F = uFire[i].xyz - vW; float d2 = dot(F, F);
+    c += vec3(1.0, 0.34, 0.07) * uFire[i].w * (pow(max(dot(normalize(R), normalize(F)), 0.0), 18.0) * 16.0 + 3.0 * foam * 0.2) / (3.0 + d2 * 0.03);
+  }
   gl_FragColor = vec4(applyFog(c, vW, cameraPosition), 1.0);
 }`;
 
+export interface WaterInputs {
+  readonly ripple: DataTexture;
+  readonly mirror: Texture;
+  readonly mirrorMatrix: Matrix4;
+  readonly uBird: { value: Vector3 };
+  readonly uFire: { value: Vector4[] };
+  readonly crossings: Vector4[];
+}
+
 export class CalderaWater {
+  readonly mesh: Mesh;
   private geometry: PlaneGeometry;
   private material: ShaderMaterial;
-  private readonly mesh: Mesh;
-  private detail: WaterDetailConfig;
 
   constructor(
     private readonly scene: Scene,
     private readonly shared: SharedUniforms,
-    private readonly uBird: { value: Vector3 },
-    private readonly spineTexture: DataTexture,
-    detail: WaterDetailConfig,
+    private readonly inputs: WaterInputs,
+    private detail: WaterDetailConfig,
+    private reflections: boolean,
   ) {
-    this.detail = detail;
-    this.geometry = new PlaneGeometry(1500, 1500, detail.gridSegments, detail.gridSegments).rotateX(-Math.PI / 2);
-    this.material = this.buildMaterial(detail);
+    this.geometry = this.buildGeometry(detail.gridSegments);
+    this.material = this.buildMaterial();
     this.mesh = new Mesh(this.geometry, this.material);
     this.mesh.frustumCulled = false;
     this.scene.add(this.mesh);
   }
 
-  applyDetail(detail: WaterDetailConfig): void {
+  applyDetail(detail: WaterDetailConfig, reflections: boolean): void {
     if (this.detail.gridSegments !== detail.gridSegments) {
-      const oldGeo = this.geometry;
-      this.geometry = new PlaneGeometry(1500, 1500, detail.gridSegments, detail.gridSegments).rotateX(-Math.PI / 2);
+      this.geometry.dispose();
+      this.geometry = this.buildGeometry(detail.gridSegments);
       this.mesh.geometry = this.geometry;
-      oldGeo.dispose();
     }
-    const shaderChanged =
-      this.detail.fbmOctaves !== detail.fbmOctaves
-      || this.detail.spineFoamSamples !== detail.spineFoamSamples
-      || this.detail.spineFoamStep !== detail.spineFoamStep
-      || this.detail.detailNormal !== detail.detailNormal;
-    if (shaderChanged) {
-      const oldMat = this.material;
-      this.material = this.buildMaterial(detail);
-      this.mesh.material = this.material;
-      oldMat.dispose();
-    }
+    const changed = this.detail.fbmOctaves !== detail.fbmOctaves
+      || this.detail.detailNormal !== detail.detailNormal
+      || this.reflections !== reflections;
     this.detail = detail;
+    this.reflections = reflections;
+    if (changed) {
+      this.material.dispose();
+      this.material = this.buildMaterial();
+      this.mesh.material = this.material;
+    }
   }
 
   dispose(): void {
@@ -118,20 +159,26 @@ export class CalderaWater {
     this.material.dispose();
   }
 
-  private buildMaterial(detail: WaterDetailConfig): ShaderMaterial {
+  private buildGeometry(segments: number): PlaneGeometry {
+    return new PlaneGeometry(1500, 1500, segments, segments).rotateX(-Math.PI / 2);
+  }
+
+  private buildMaterial(): ShaderMaterial {
+    const i = this.inputs;
     return new ShaderMaterial({
       defines: {
-        FBM_OCTAVES: detail.fbmOctaves,
-        SPINE_FOAM_SAMPLES: detail.spineFoamSamples,
-        SPINE_FOAM_STEP: detail.spineFoamStep,
-        WATER_DETAIL_NORMAL: detail.detailNormal,
+        FBM_OCTAVES: this.detail.fbmOctaves,
+        WATER_DETAIL_NORMAL: this.detail.detailNormal,
+        WATER_REFLECTION: this.reflections ? 1 : 0,
       },
       uniforms: {
-        uTime: this.shared.uTime,
-        uSunDir: this.shared.uSunDir,
-        uStorm: this.shared.uStorm,
-        uBird: this.uBird,
-        uSpine: { value: this.spineTexture },
+        ...this.shared,
+        uRipple: { value: i.ripple },
+        uMirror: { value: i.mirror },
+        uMirrorMat: { value: i.mirrorMatrix },
+        uCross: { value: i.crossings },
+        uBird: i.uBird,
+        uFire: i.uFire,
       },
       vertexShader: WATER_VERT,
       fragmentShader: WATER_FRAG,
