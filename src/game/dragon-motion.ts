@@ -1,0 +1,214 @@
+import { Vector3 } from 'three';
+import { DRAGON } from '../config/tuning';
+
+export type DragonState = 'pose' | 'swim' | 'rise' | 'aim' | 'fire' | 'hold' | 'stun' | 'sink' | 'calm';
+
+export interface DragonEvents {
+  shoot(origin: Vector3, target: Vector3): void;
+  enter(state: DragonState): void;
+}
+
+const TAU = Math.PI * 2;
+const smooth = (x: number): number => {
+  const k = Math.max(0, Math.min(1, x));
+  return k * k * (3 - 2 * k);
+};
+
+/**
+ * Tubuh meluncur sepanjang lintasan melengkung keluar-masuk air (gerak ular laut),
+ * sedangkan leher terangkat dan mengikuti pemain saat menyerang.
+ */
+export class DragonMotion {
+  readonly points: Vector3[] = Array.from({ length: DRAGON.segments }, () => new Vector3());
+  readonly look = new Vector3(0, 0, 1);
+  readonly mouth = new Vector3();
+  state: DragonState = 'pose';
+  /** 0 berenang .. 1 leher terangkat penuh */
+  lift = 1;
+  jaw = 0.25;
+  /** Bara di mulut, 0..1 */
+  charge = 0;
+  bound = 0;
+  speed = 0;
+  /** Lilitan yang sedang berjalan menahan laju badan, 0..1. */
+  grip = 0;
+  boundMask: readonly boolean[] = [];
+
+  private s = DRAGON.ringRadius * Math.PI * 0.62;
+  private time = 0;
+  private clock = 0;
+  private shots = 0;
+  private droop = 0;
+  private recoil = 0;
+  private readonly anchor = new Vector3();
+  private readonly toTarget = new Vector3(0, 0, 1);
+  private readonly bez = Array.from({ length: 4 }, () => new Vector3());
+  private readonly neck = Array.from({ length: DRAGON.neck + 1 }, () => new Vector3());
+  private readonly fine = Array.from({ length: 65 }, () => new Vector3());
+  private readonly tmp = new Vector3();
+
+  constructor(private readonly events: DragonEvents) {}
+
+  setState(next: DragonState): void {
+    this.state = next;
+    this.clock = 0;
+    this.shots = 0;
+    this.events.enter(next);
+  }
+
+  /** Dipakai saat bola api yang dipantulkan mengenai kepala. */
+  stun(): void {
+    if (this.lift > 0.5 && this.state !== 'calm') this.setState('stun');
+  }
+
+  get exposed(): boolean {
+    return this.state === 'stun' || this.state === 'hold';
+  }
+
+  step(dt: number, target: Vector3): void {
+    this.time += dt;
+    this.clock += dt;
+    this.think(target);
+
+    const still = this.state === 'pose' ? 0 : this.lift > 0.3 || this.state === 'rise' ? DRAGON.holdSpeed : (DRAGON.swimSpeed - this.bound * DRAGON.boundSlow) * (1 - 0.75 * this.grip);
+    this.speed += (still - this.speed) * (1 - Math.exp(-1.6 * dt));
+    this.s += this.speed * dt;
+
+    const wantLift = this.state === 'swim' || this.state === 'sink' ? 0 : 1;
+    const rate = 1 / (wantLift > this.lift ? DRAGON.riseTime : DRAGON.sinkTime);
+    this.lift = Math.max(0, Math.min(1, this.lift + Math.sign(wantLift - this.lift) * rate * dt));
+
+    const wantDroop = this.state === 'stun' ? 1 : this.state === 'calm' ? 0.8 : 0;
+    this.droop += (wantDroop - this.droop) * (1 - Math.exp(-3 * dt));
+    const wantRecoil = this.state === 'aim' ? 6 : 0;
+    this.recoil += (wantRecoil - this.recoil) * (1 - Math.exp(-(wantRecoil > 0 ? 4 : 9) * dt));
+    const wantCharge = this.state === 'aim' ? smooth(this.clock / DRAGON.aimTime) : this.state === 'fire' ? 1 : this.state === 'pose' ? 0.22 : 0.06;
+    this.charge += (wantCharge - this.charge) * (1 - Math.exp(-8 * dt));
+    const wantJaw = this.state === 'fire' ? 1 : this.state === 'aim' ? 0.75 : this.state === 'stun' ? 0.5 : 0.22 + 0.1 * Math.sin(this.time * 0.9);
+    this.jaw += (wantJaw - this.jaw) * (1 - Math.exp(-7 * dt));
+
+    this.layBody(target, dt);
+  }
+
+  private think(target: Vector3): void {
+    const c = this.clock;
+    switch (this.state) {
+      case 'swim':
+        if (c > DRAGON.swimMin && this.pathY(this.s - DRAGON.neck * DRAGON.spacing * 0.73) < -11) this.setState('rise');
+        break;
+      case 'rise':
+        if (c > DRAGON.riseTime) this.setState('aim');
+        break;
+      case 'aim':
+        if (c > DRAGON.aimTime) this.setState('fire');
+        break;
+      case 'fire': {
+        const total = 3 + this.bound;
+        if (this.shots < total && c > this.shots * DRAGON.shotGap) {
+          this.shots += 1;
+          this.events.shoot(this.mouth, target);
+        }
+        if (c > total * DRAGON.shotGap + 0.3) this.setState('hold');
+        break;
+      }
+      case 'hold':
+        if (c > DRAGON.holdTime) this.setState('sink');
+        break;
+      case 'stun':
+        if (c > DRAGON.stunTime) this.setState('sink');
+        break;
+      case 'sink':
+        if (c > DRAGON.sinkTime) this.setState('swim');
+        break;
+      default:
+        break;
+    }
+  }
+
+  private pathY(s: number): number {
+    const breathe = Math.sin(this.time * 0.55 + s * 0.02) * 1.1;
+    return Math.cos((s / DRAGON.archLength) * TAU) * (DRAGON.archHeight + breathe) + DRAGON.archOffset;
+  }
+
+  private path(s: number, out: Vector3): Vector3 {
+    const a = s / DRAGON.ringRadius;
+    const r = DRAGON.ringRadius + Math.sin(s * 0.045 + this.time * 0.35) * 7;
+    return out.set(DRAGON.ringX + Math.cos(a) * r, this.pathY(s), DRAGON.ringZ + Math.sin(a) * r);
+  }
+
+  private layBody(target: Vector3, dt: number): void {
+    let s = this.s;
+    this.path(s, this.points[0]!);
+    for (let i = 1; i < DRAGON.segments; i++) {
+      // Langkah lintasan disesuaikan agar jarak antar-ruas tetap.
+      let ds: number = DRAGON.spacing * 0.8;
+      for (let k = 0; k < 2; k++) {
+        const d = this.path(s - ds, this.tmp).distanceTo(this.points[i - 1]!);
+        ds *= DRAGON.spacing / Math.max(d, 1e-3);
+      }
+      s -= ds;
+      this.path(s, this.points[i]!);
+    }
+
+    this.anchor.copy(this.points[DRAGON.neck]!);
+    this.tmp.subVectors(target, this.anchor).setY(0);
+    if (this.tmp.lengthSq() > 1) {
+      this.tmp.normalize();
+      this.toTarget.lerp(this.tmp, 1 - Math.exp(-(this.state === 'stun' ? 0.3 : 2) * dt)).normalize();
+    }
+    const w = smooth(this.lift);
+    if (w > 0) this.layNeck(w);
+
+    if (w > 0.4) this.tmp.subVectors(target, this.points[0]!).normalize();
+    else this.tmp.subVectors(this.points[0]!, this.points[2]!).normalize();
+    if (this.droop > 0.05) this.tmp.lerp(this.bez[0]!.copy(this.toTarget).setY(-0.8), this.droop * 0.8).normalize();
+    this.look.lerp(this.tmp, 1 - Math.exp(-5 * dt)).normalize();
+    this.mouth.copy(this.points[0]!).addScaledVector(this.look, 8).y -= 1.4;
+  }
+
+  private layNeck(w: number): void {
+    const [p0, p1, p2, p3] = this.bez as [Vector3, Vector3, Vector3, Vector3];
+    const t = this.time;
+    const side = Math.sin(t * 0.7) * 5;
+    const h = 27 + Math.sin(t * 1.1) * 1.6 - this.droop * 17;
+    p0.copy(this.anchor);
+    p3.copy(this.anchor).addScaledVector(this.toTarget, 15 - this.recoil);
+    p3.y = h;
+    p3.x += -this.toTarget.z * side;
+    p3.z += this.toTarget.x * side;
+    p1.copy(this.anchor).addScaledVector(this.toTarget, 9);
+    p1.y = this.anchor.y * 0.3 + 15;
+    p2.copy(p3).addScaledVector(this.toTarget, -27);
+    p2.y += 7 - this.droop * 3;
+
+    // Kurva dicuplik ulang dengan jarak seragam supaya sisik tidak melar.
+    const n = this.fine.length - 1;
+    let total = 0;
+    for (let i = 0; i <= n; i++) {
+      const u = i / n;
+      const v = 1 - u;
+      this.fine[i]!
+        .set(0, 0, 0)
+        .addScaledVector(p0, v * v * v)
+        .addScaledVector(p1, 3 * v * v * u)
+        .addScaledVector(p2, 3 * v * u * u)
+        .addScaledVector(p3, u * u * u);
+      if (i > 0) total += this.fine[i]!.distanceTo(this.fine[i - 1]!);
+    }
+    let seg = 1;
+    let acc = 0;
+    for (let i = 0; i <= DRAGON.neck; i++) {
+      const goal = (i / DRAGON.neck) * total;
+      let len = this.fine[seg]!.distanceTo(this.fine[seg - 1]!);
+      while (seg < n && acc + len < goal) {
+        acc += len;
+        seg += 1;
+        len = this.fine[seg]!.distanceTo(this.fine[seg - 1]!);
+      }
+      this.neck[i]!.lerpVectors(this.fine[seg - 1]!, this.fine[seg]!, Math.min(1, (goal - acc) / Math.max(len, 1e-4)));
+    }
+    for (let i = 0; i < DRAGON.neck; i++) {
+      this.points[i]!.lerp(this.neck[DRAGON.neck - i]!, w);
+    }
+  }
+}
