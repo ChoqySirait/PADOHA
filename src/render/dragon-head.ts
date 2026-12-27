@@ -1,108 +1,144 @@
-import {
-  BufferAttribute,
-  BufferGeometry,
-  ConeGeometry,
-  DoubleSide,
-  IcosahedronGeometry,
-  Mesh,
-  ShaderMaterial,
-  SphereGeometry,
-  Vector3,
-} from 'three';
+import { BufferAttribute, BufferGeometry, Group, Mesh, ShaderMaterial, SphereGeometry } from 'three';
+import { meshFromSdf, smin } from './surface-nets';
 
-function glowMaterial(r: number, g: number, b: number): ShaderMaterial {
-  return new ShaderMaterial({
-    side: DoubleSide,
-    vertexShader: 'void main(){ gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: `void main(){ gl_FragColor = vec4(${r.toFixed(2)}, ${g.toFixed(2)}, ${b.toFixed(2)}, 1.0); }`,
-  });
+const mix = (a: number, b: number, t: number): number => a + (b - a) * t;
+const clamp01 = (v: number): number => Math.max(0, Math.min(1, v));
+
+function ellipsoid(x: number, y: number, z: number, rx: number, ry: number, rz: number): number {
+  const k = Math.hypot(x / rx, y / ry, z / rz);
+  return (k - 1) * Math.min(rx, ry, rz);
 }
 
-export interface DragonHeadResources {
-  readonly mesh: Mesh;
+/** Kapsul meruncing dari a ke b. */
+function cone(
+  x: number, y: number, z: number,
+  ax: number, ay: number, az: number, bx: number, by: number, bz: number, ra: number, rb: number,
+): number {
+  const dx = bx - ax;
+  const dy = by - ay;
+  const dz = bz - az;
+  const t = clamp01(((x - ax) * dx + (y - ay) * dy + (z - az) * dz) / (dx * dx + dy * dy + dz * dz));
+  return Math.hypot(x - ax - dx * t, y - ay - dy * t, z - az - dz * t) - mix(ra, rb, t);
+}
+
+/** Tanduk melengkung: rangkaian kapsul. */
+function horn(x: number, y: number, z: number, pts: readonly (readonly [number, number, number, number])[]): number {
+  let d = 1e9;
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1]!;
+    const b = pts[i]!;
+    d = Math.min(d, cone(x, y, z, a[0], a[1], a[2], b[0], b[1], b[2], a[3], b[3]));
+  }
+  return d;
+}
+
+/** Tengkorak atas. Moncong ke -Z, simetri di X. */
+function skull(x0: number, y: number, z: number): number {
+  const x = Math.abs(x0);
+  let d = ellipsoid(x, y - 0.5, z - 1.2, 3.0, 2.5, 4.0);
+  d = smin(d, cone(x, y, z, 0, 0.75, -1, 0, 0.1, -8.4, 2.1, 1.15), 1.6);
+  d = smin(d, cone(x, y, z, 0.95, 0.1, -3, 0.62, -0.25, -8.3, 1.15, 0.72), 0.8);
+  // Punggung hidung bergerigi
+  for (let i = 0; i < 4; i++) d = smin(d, ellipsoid(x, y - (2.35 - i * 0.34), z + 1.6 + i * 1.75, 0.38, 0.55, 0.85), 0.55);
+  // Lubang hidung
+  d = smin(d, ellipsoid(x - 0.62, y - 0.95, z + 8.35, 0.5, 0.5, 0.75), 0.5);
+  d = Math.max(d, -(ellipsoid(x - 0.85, y - 1.05, z + 8.85, 0.24, 0.22, 0.55)));
+  // Alis berat yang menaungi mata
+  d = smin(d, cone(x, y, z, 1.35, 1.9, -3.9, 2.75, 2.75, 0.8, 0.45, 0.8), 0.6);
+  // Rongga mata
+  d = Math.max(d, -ellipsoid(x - 2.42, y - 1.42, z + 1.75, 0.95, 0.62, 1.25));
+  // Tulang pipi menjalar menjadi duri rahang
+  d = smin(d, cone(x, y, z, 2.05, 0.1, -2.6, 3.15, -0.35, 2.4, 0.55, 0.95), 0.8);
+  d = smin(d, horn(x, y, z, [[3.0, -0.4, 2.2, 0.7], [4.2, -0.55, 4.6, 0.42], [4.8, 0.2, 6.6, 0.06]]), 0.6);
+  d = smin(d, horn(x, y, z, [[2.7, 1.2, 2.6, 0.62], [4.0, 1.9, 5.0, 0.4], [4.6, 3.0, 7.2, 0.05]]), 0.55);
+  // Tanduk utama
+  d = smin(d, horn(x, y, z, [
+    [1.45, 2.4, 1.6, 0.98], [2.0, 4.2, 4.0, 0.82], [2.65, 5.4, 7.2, 0.6], [3.05, 5.9, 10.4, 0.34], [2.9, 6.7, 13.4, 0.05],
+  ]), 0.75);
+  // Langit-langit mulut dibuat cekung
+  d = Math.max(d, -ellipsoid(x, y + 1.25, z + 4.4, 1.25, 1.0, 4.6));
+  // Gigi atas
+  for (let i = 0; i < 7; i++) {
+    const tz = -8.2 + i * 0.95;
+    const tx = 0.72 + i * 0.13;
+    const len = i === 1 ? 1.5 : i % 2 === 0 ? 0.75 : 1.0;
+    d = smin(d, cone(x, y, z, tx, -0.55, tz, tx + 0.05, -0.75 - len, tz + 0.22, 0.24, 0.02), 0.12);
+  }
+  return d;
+}
+
+function jawbone(x0: number, y: number, z: number): number {
+  const x = Math.abs(x0);
+  let d = cone(x, y, z, 2.0, -0.2, 0.4, 0.75, -0.55, -7.6, 0.85, 0.52);
+  d = smin(d, cone(x, y, z, 0, -0.75, -0.6, 0, -0.75, -7.4, 1.1, 0.62), 0.8);
+  d = smin(d, horn(x, y, z, [[0.3, -1.3, -6.6, 0.4], [0.4, -2.3, -6.2, 0.2], [0.4, -2.9, -5.4, 0.03]]), 0.35);
+  d = smin(d, horn(x, y, z, [[1.0, -1.2, -3.8, 0.4], [1.3, -2.2, -3.0, 0.2], [1.4, -2.7, -2.0, 0.03]]), 0.35);
+  for (let i = 0; i < 6; i++) {
+    const tz = -7.5 + i * 1.0;
+    const tx = 0.72 + i * 0.17;
+    const len = i === 0 ? 1.3 : i % 2 === 0 ? 0.65 : 0.9;
+    d = smin(d, cone(x, y, z, tx, -0.1, tz, tx, 0.1 + len, tz + 0.2, 0.21, 0.02), 0.12);
+  }
+  return d;
+}
+
+export interface DragonHead {
+  readonly group: Group;
+  readonly jaw: Group;
+  readonly eyes: ShaderMaterial;
+  readonly maw: ShaderMaterial;
   readonly geometries: BufferGeometry[];
-  readonly materials: ShaderMaterial[];
 }
 
-export function buildDragonHead(headMat: ShaderMaterial): DragonHeadResources {
-  const geometries: BufferGeometry[] = [];
-  const materials: ShaderMaterial[] = [];
-
-  const g = new IcosahedronGeometry(1, 24);
+/** Atribut aTeeth menandai gigi dan ujung tanduk agar berwarna tulang. */
+function markBone(g: BufferGeometry, jaw: boolean): BufferGeometry {
   const p = g.attributes.position as BufferAttribute;
-  const v = new Vector3();
+  const a = new Float32Array(p.count);
   for (let i = 0; i < p.count; i++) {
-    v.fromBufferAttribute(p, i);
-    const f = Math.max(0, -v.z);
-    const w = 1 - f * 0.52;
-    const brow = Math.exp(-((v.z + 0.12) ** 2) * 14 - (Math.abs(v.x) - 0.55) ** 2 * 16) * Math.max(0, v.y) * 0.5;
-    const nostril = Math.exp(-((v.z + 0.9) ** 2) * 40) * Math.max(0, v.y) * 0.35;
-    p.setXYZ(
-      i,
-      v.x * w * 3.9,
-      (v.y * (1 - f * 0.3) + brow + nostril) * (v.y > 0 ? 3.9 : 1.9),
-      v.z * (v.z < 0 ? 8.6 : 5.6),
-    );
+    const y = p.getY(i);
+    const z = p.getZ(i);
+    const x = Math.abs(p.getX(i));
+    const teeth = jaw ? clamp01((y - 0.42) * 3) * (z < -2 ? 1 : 0) : clamp01((-0.85 - y) * 3) * (z < -2 ? 1 : 0);
+    const horns = jaw ? 0 : clamp01((y - 3.4) * 0.5) * 0.65 + clamp01((x - 3.6) * 0.8) * 0.5;
+    a[i] = Math.min(1, teeth + horns);
   }
-  g.computeVertexNormals();
-  geometries.push(g);
-  const head = new Mesh(g, headMat);
+  g.setAttribute('aBone', new BufferAttribute(a, 1));
+  return g;
+}
 
-  const jawGeo = new SphereGeometry(1, 24, 16).scale(2.3, 1.15, 6.4).translate(0, -0.6, -3.9);
-  geometries.push(jawGeo);
-  const jaw = new Mesh(jawGeo, headMat);
-  jaw.position.set(0, -1.7, 2.2);
-  jaw.rotation.x = -0.36;
-  head.add(jaw);
-
-  const eyeMat = glowMaterial(7, 2.4, 0.4);
-  const mawMat = glowMaterial(3.4, 0.7, 0.09);
-  materials.push(eyeMat, mawMat);
-
-  const hornSpecs: readonly (readonly [number, number, number, number, number])[] = [
-    [9, 1.05, 0.42, 1.9, 1.6],
-    [5.5, 1.25, 0.95, 0.8, 2.2],
-    [3.4, 1.35, 1.4, -0.4, 2.0],
-  ];
-  for (const sx of [-1, 1]) {
-    for (const [l, rx, rz, y, z] of hornSpecs) {
-      const hg = new ConeGeometry(0.62 * (l / 9) + 0.18, l, 8, 14).translate(0, l / 2, 0);
-      const hp = hg.attributes.position as BufferAttribute;
-      for (let i = 0; i < hp.count; i++) {
-        const y0 = hp.getY(i) / l;
-        hp.setZ(i, hp.getZ(i) - y0 * y0 * l * 0.32);
-      }
-      hg.computeVertexNormals();
-      geometries.push(hg);
-      const horn = new Mesh(hg, headMat);
-      horn.position.set(sx * 1.9, y, z);
-      horn.rotation.set(rx, 0, -sx * rz);
-      head.add(horn);
-    }
-    const eyeGeo = new SphereGeometry(0.42, 12, 10).scale(0.6, 0.62, 1.25);
-    geometries.push(eyeGeo);
-    const eye = new Mesh(eyeGeo, eyeMat);
-    eye.position.set(sx * 2.42, 1.15, -2.7);
-    eye.rotation.z = sx * 0.3;
-    head.add(eye);
-
-    for (let k = 0; k < 6; k++) {
-      const fangGeo = new ConeGeometry(0.17, 0.95 - k * 0.09, 6);
-      geometries.push(fangGeo);
-      const fang = new Mesh(fangGeo, headMat);
-      fang.position.set(sx * (1.15 + k * 0.17), -1.0, -6.6 + k * 0.95);
-      fang.rotation.x = Math.PI;
-      head.add(fang);
-    }
+export function buildDragonHead(skin: ShaderMaterial): DragonHead {
+  const upperGeo = markBone(meshFromSdf(skull, [-5.6, -3, -9.8], [5.6, 7.4, 14], 0.2), false);
+  const jawGeo = markBone(meshFromSdf(jawbone, [-3.2, -3.3, -8.6], [3.2, 1.9, 1.8], 0.17), true);
+  const eyeGeo = new SphereGeometry(1, 20, 14);
+  const mawGeo = new SphereGeometry(1, 20, 14);
+  const eyes = new ShaderMaterial({
+    uniforms: { uGlow: { value: 1 } },
+    vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `uniform float uGlow; varying vec3 vP;
+      void main(){ float slit = 0.02 + 0.98 * smoothstep(0.07, 0.17, abs(vP.z + 0.2) + vP.y * vP.y * 0.14); float r = length(vP.yz + vec2(0.0, 0.25));
+      vec3 iris = mix(vec3(2.6, 1.05, 0.12), vec3(0.55, 0.06, 0.008), smoothstep(0.15, 0.8, r)) * (0.7 + 0.3 * sin(atan(vP.y, vP.z + 0.2) * 22.0)); gl_FragColor = vec4(iris * slit * uGlow, 1.0); }`,
+  });
+  const maw = new ShaderMaterial({
+    uniforms: { uCharge: { value: 0 }, uTime: { value: 0 } },
+    vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `uniform float uCharge, uTime; varying vec3 vP;
+      void main(){ float f = 0.75 + 0.25 * sin(uTime * 21.0 + vP.z * 7.0) * sin(uTime * 13.0 + vP.x * 9.0); float deep = smoothstep(-1.0, 0.8, vP.z);
+      gl_FragColor = vec4(mix(vec3(0.05, 0.006, 0.003), vec3(7.0, 1.9, 0.28), deep * uCharge) * f, 1.0); }`,
+  });
+  const group = new Group();
+  const jaw = new Group();
+  group.add(new Mesh(upperGeo, skin), jaw);
+  jaw.position.set(0, -0.9, 0.9);
+  jaw.add(new Mesh(jawGeo, skin));
+  for (const s of [-1, 1]) {
+    const eye = new Mesh(eyeGeo, eyes);
+    eye.position.set(s * 1.98, 1.42, -1.75);
+    eye.scale.set(0.42, 0.56, 0.78);
+    group.add(eye);
   }
-
-  const mawGeo = new SphereGeometry(1, 16, 12).scale(1.5, 1.0, 3.3);
-  geometries.push(mawGeo);
-  const maw = new Mesh(mawGeo, mawMat);
-  maw.position.set(0, -1.75, -1.6);
-  maw.rotation.x = -0.2;
-  head.add(maw);
-
-  head.scale.setScalar(1.12);
-  return { mesh: head, geometries, materials };
+  const mouth = new Mesh(mawGeo, maw);
+  mouth.position.set(0, -0.75, -1.6);
+  mouth.scale.set(1.35, 0.85, 3.4);
+  group.add(mouth);
+  return { group, jaw, eyes, maw, geometries: [upperGeo, jawGeo, eyeGeo, mawGeo] };
 }
