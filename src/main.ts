@@ -1,86 +1,60 @@
 import './ui/fonts';
 import './ui/styles.css';
+import { Director } from './core/director';
 import { getCopy } from './core/i18n';
 import { GameLoop } from './core/loop';
 import { readSeedFromUrl } from './core/rng';
 import { SettingsStore } from './core/settings';
-import { CameraMode } from './render/camera';
 import { RenderEngine, isWebGL2Available } from './render/engine';
 import { AppShell } from './ui/app';
 import { DebugOverlay } from './ui/debug';
 
 const canvas = document.getElementById('c') as HTMLCanvasElement;
 const params = new URLSearchParams(location.search);
-readSeedFromUrl(location.search, 7);
-
 const store = new SettingsStore(params.get('kualitas'));
 
 if (!isWebGL2Available(canvas)) {
-  const copy = getCopy(store.current.locale);
   const msg = document.createElement('div');
   msg.className = 'status-banner';
-  msg.textContent = copy.webgl2Missing;
+  msg.textContent = getCopy(store.current.locale).webgl2Missing;
   document.body.append(msg);
 } else {
-  const cameraParam = params.get('kamera');
-  const stillParam = params.get('t');
-  const showUiWithStill = params.get('ui') === '1';
-  const debugEnabled = params.get('debug') === '1';
-  const staticMode = stillParam !== null && !showUiWithStill;
-
-  const initialMode: CameraMode = cameraParam === 'judul' ? 'title' : stillParam !== null ? 'proof' : 'title';
-  let app: AppShell | null = null;
-  let loop: GameLoop | null = null;
-
-  const engine = new RenderEngine(canvas, store.current, initialMode, {
+  const director = new Director(canvas, store, readSeedFromUrl(location.search, 7), params.get('autopilot') === '1');
+  const app = new AppShell(store, director);
+  const debug = params.get('debug') === '1' ? new DebugOverlay(document.body) : null;
+  const loop = new GameLoop({
+    step: (dt) => director.step(dt),
+    render: (alpha, _time, frameMs) => {
+      director.frame(alpha, Math.min(frameMs / 1000, 0.05));
+      engine.measure(frameMs);
+      debug?.update(loop.getMetrics(), engine.getStats());
+    },
+  });
+  const engine = new RenderEngine(canvas, store.current, director.session, {
     onContextLost: () => {
-      loop?.setPaused(true);
-      app?.showContextLost(true);
+      loop.setPaused(true);
+      app.showContextLost(true);
     },
     onContextRestored: () => {
-      app?.showContextLost(false);
-      loop?.setPaused(false);
+      app.showContextLost(false);
+      loop.setPaused(false);
     },
   });
+  director.attach(engine);
+  store.subscribe((next) => engine.applySettings(next));
+  addEventListener('resize', () => engine.resize());
 
-  const debug = debugEnabled ? new DebugOverlay(document.body) : null;
-
-  store.subscribe((next) => {
-    engine.applySettings(next);
-    if (stillParam !== null) {
-      engine.renderStatic(Number(stillParam));
-      debug?.update({ fps: 0, p95Ms: 0, lastFrameMs: 0 }, engine.getStats(), true);
-    }
-  });
-
-  addEventListener('resize', () => {
-    engine.resize();
-    if (stillParam !== null) {
-      debug?.update({ fps: 0, p95Ms: 0, lastFrameMs: 0 }, engine.getStats(), true);
-    }
-  });
-
-  if (staticMode) {
-    const t = Number(stillParam);
-    (window as unknown as { shot: (time: number) => void }).shot = (time: number) => {
-      engine.renderStatic(time);
-      debug?.update({ fps: 0, p95Ms: 0, lastFrameMs: 0 }, engine.getStats(), true);
+  // ?uji=1: waktu dimajukan manual oleh alat tangkapan layar, bukan oleh jam.
+  if (params.get('uji') === '1') {
+    const run = (seconds: number): void => {
+      for (let i = 0; i < Math.round(seconds * 60); i++) director.step(1 / 60);
     };
-    engine.renderStatic(t);
-    debug?.update({ fps: 0, p95Ms: 0, lastFrameMs: 0 }, engine.getStats(), true);
+    Object.assign(window, { padoha: { director, engine, app, run, draw: (dt = 1 / 60) => director.frame(1, dt) } });
+    void engine.warmup().then(() => app.finishLoading());
   } else {
-    app = new AppShell(store, engine);
-    loop = new GameLoop({
-      step: (dt) => engine.step(dt),
-      render: (_alpha, simTime, frameMs) => {
-        engine.renderFrame(simTime, frameMs);
-        debug?.update(loop!.getMetrics(), engine.getStats());
-      },
-    });
-    const fontsReady = document.fonts ? document.fonts.ready : Promise.resolve();
-    void Promise.all([engine.warmup(), fontsReady]).then(() => {
-      loop!.start();
-      app!.finishLoading();
+    void Promise.all([engine.warmup(), document.fonts.ready]).then(() => {
+      loop.start();
+      app.finishLoading();
     });
   }
 }

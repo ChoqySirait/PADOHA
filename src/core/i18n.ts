@@ -7,6 +7,22 @@ import {
   TextScale,
 } from '../config/graphics';
 
+export interface HudCopy {
+  readonly steer: string;
+  readonly boost: string;
+  readonly wind: string;
+  readonly guard: string;
+  readonly knot: string;
+  readonly knots: string;
+  readonly feathers: string;
+  readonly windMeter: string;
+  readonly bound: readonly string[];
+  readonly won: string;
+  readonly lost: string;
+  readonly time: string;
+  readonly again: string;
+}
+
 export interface Copy {
   readonly subtitle: string;
   readonly start: string;
@@ -23,7 +39,10 @@ export interface Copy {
   readonly keyHintsTitle: string;
   readonly keyHintsSettings: string;
   readonly tabGraphics: string;
+  readonly tabSound: string;
+  readonly tabControls: string;
   readonly tabComfort: string;
+  readonly hud: HudCopy;
   readonly tabLanguage: string;
   readonly on: string;
   readonly off: string;
@@ -56,6 +75,23 @@ const ID_COPY: Copy = {
   keyHintsTitle: '↑↓ Pilih · Enter Masuk · F Layar Penuh',
   keyHintsSettings: '↑↓ Pilih · ←→ Ubah · Tab Pindah Tab · Esc Kembali',
   tabGraphics: 'Grafis',
+  tabSound: 'Suara',
+  tabControls: 'Kendali',
+  hud: {
+    steer: 'Gerakkan mouse atau WASD untuk terbang',
+    boost: 'Tahan klik kiri atau Shift untuk melaju',
+    wind: 'Terbang rendah di atas air mengisi Angin lebih cepat',
+    guard: 'Klik kanan atau E tepat saat bola api datang untuk memantulkannya',
+    knot: 'Dekati cincin cahaya, lalu tahan boost untuk melilit',
+    knots: 'Ikatan',
+    feathers: 'Bulu',
+    windMeter: 'Angin',
+    bound: ['Ikatan pertama terkunci', 'Ikatan kedua terkunci', 'Naga Padoha terikat'],
+    won: 'Bumi kembali tenang',
+    lost: 'Cahayamu padam',
+    time: 'Waktu',
+    again: 'Terbang lagi',
+  },
   tabComfort: 'Kenyamanan',
   tabLanguage: 'Bahasa',
   on: 'Aktif',
@@ -98,7 +134,7 @@ const ID_COPY: Copy = {
   options: {
     preset: {
       label: 'Preset Kualitas',
-      desc: 'Mengatur skala resolusi, detail air, detail naga, bloom, anti-aliasing, dan bayangan sekaligus. Otomatis menurunkan beban secara bertahap bila laju frame melemah.',
+      desc: 'Mengatur skala resolusi, detail air, detail naga, bloom, anti-aliasing, dan pantulan sekaligus. Otomatis menurunkan beban secara bertahap bila laju frame melemah.',
     },
     renderScale: {
       label: 'Skala Resolusi',
@@ -106,7 +142,7 @@ const ID_COPY: Copy = {
     },
     waterDetail: {
       label: 'Detail Air',
-      desc: 'Mengatur kerapatan jaring ombak, jumlah oktaf noise, normal halus, dan sampel buih di sekeliling tubuh naga.',
+      desc: 'Mengatur kerapatan jaring ombak, riak halus, kepadatan partikel, dan ketajaman pantulan.',
     },
     dragonDetail: {
       label: 'Detail Naga',
@@ -120,9 +156,9 @@ const ID_COPY: Copy = {
       label: 'Anti-aliasing',
       desc: 'Menghaluskan tepi bergerigi pada siluet tanduk, sayap burung, dan garis cakrawala menggunakan SMAA.',
     },
-    shadows: {
-      label: 'Bayangan',
-      desc: 'Menyiapkan anggaran bayangan tambahan untuk preset Tinggi dan Ultra. Dampaknya terlihat penuh saat sistem bayangan babak aktif.',
+    reflections: {
+      label: 'Pantulan Air',
+      desc: 'Memantulkan naga, langit, dan tebing di permukaan air secara langsung. Efek paling terasa, juga paling berat bagi GPU.',
     },
     brightness: {
       label: 'Kecerahan',
@@ -136,6 +172,11 @@ const ID_COPY: Copy = {
       label: 'Layar Penuh',
       desc: 'Membuka atau menutup mode layar penuh browser. Dapat diakses kapan saja dengan tombol F.',
     },
+    volume: { label: 'Volume Utama', desc: 'Mengatur seluruh suara permainan.' },
+    musicVolume: { label: 'Musik', desc: 'Dengung, gendang, dan gong yang mengikuti ketegangan pertarungan.' },
+    effectsVolume: { label: 'Efek dan Alam', desc: 'Angin, ombak, raungan naga, api, dan cipratan air.' },
+    sensitivity: { label: 'Sensitivitas', desc: 'Seberapa tajam burung berbelok mengikuti gerakan mouse, stik, atau jari.' },
+    invertY: { label: 'Balik Sumbu Y', desc: 'Membalik arah naik dan turun seperti tuas pesawat.' },
     reducedMotion: {
       label: 'Kurangi Gerak',
       desc: 'Mengurangi ayunan kamera pada layar judul serta mempercepat transisi antarmuka agar lebih nyaman di mata.',
@@ -175,6 +216,23 @@ const EN_COPY: Copy = {
   keyHintsTitle: '↑↓ Navigate · Enter Select · F Fullscreen',
   keyHintsSettings: '↑↓ Navigate · ←→ Adjust · Tab Switch Tab · Esc Back',
   tabGraphics: 'Graphics',
+  tabSound: 'Sound',
+  tabControls: 'Controls',
+  hud: {
+    steer: 'Move the mouse or use WASD to fly',
+    boost: 'Hold left click or Shift to boost',
+    wind: 'Skim low over the water to refill Wind faster',
+    guard: 'Right click or press E as a fireball arrives to deflect it',
+    knot: 'Approach a ring of light, then hold boost to wind around it',
+    knots: 'Knots',
+    feathers: 'Feathers',
+    windMeter: 'Wind',
+    bound: ['First knot locked', 'Second knot locked', 'Naga Padoha is bound'],
+    won: 'The earth is still again',
+    lost: 'Your light has gone out',
+    time: 'Time',
+    again: 'Fly again',
+  },
   tabComfort: 'Comfort',
   tabLanguage: 'Language',
   on: 'On',
@@ -217,7 +275,7 @@ const EN_COPY: Copy = {
   options: {
     preset: {
       label: 'Quality Preset',
-      desc: 'Sets render scale, water detail, dragon detail, bloom, anti-aliasing, and shadows together. Auto steps down gradually if frame time rises.',
+      desc: 'Sets render scale, water detail, dragon detail, bloom, anti-aliasing, and reflections together. Auto steps down gradually if frame time rises.',
     },
     renderScale: {
       label: 'Render Scale',
@@ -225,7 +283,7 @@ const EN_COPY: Copy = {
     },
     waterDetail: {
       label: 'Water Detail',
-      desc: 'Controls wave mesh density, noise octaves, fine surface normals, and foam samples around the dragon body.',
+      desc: 'Controls wave mesh density, fine ripples, particle density, and reflection sharpness.',
     },
     dragonDetail: {
       label: 'Dragon Detail',
@@ -239,9 +297,9 @@ const EN_COPY: Copy = {
       label: 'Anti-aliasing',
       desc: 'Smooths jagged silhouettes along the horns, swallow wings, and horizon ridge using SMAA.',
     },
-    shadows: {
-      label: 'Shadows',
-      desc: 'Reserves shadow quality budget for High and Ultra presets. Full effect applies as shadow stages come online.',
+    reflections: {
+      label: 'Water Reflections',
+      desc: 'Mirrors the dragon, sky, and cliffs on the water in real time. The most visible effect, and the heaviest on the GPU.',
     },
     brightness: {
       label: 'Brightness',
@@ -255,6 +313,11 @@ const EN_COPY: Copy = {
       label: 'Fullscreen',
       desc: 'Enters or exits browser fullscreen mode. Available anytime with the F key.',
     },
+    volume: { label: 'Master Volume', desc: 'Controls every sound in the game.' },
+    musicVolume: { label: 'Music', desc: 'Drones, drums, and gongs that follow the tension of the fight.' },
+    effectsVolume: { label: 'Effects and Nature', desc: 'Wind, waves, the dragon, fire, and splashes.' },
+    sensitivity: { label: 'Sensitivity', desc: 'How sharply the bird turns with the mouse, stick, or finger.' },
+    invertY: { label: 'Invert Y Axis', desc: 'Swaps up and down, like an aircraft stick.' },
     reducedMotion: {
       label: 'Reduced Motion',
       desc: 'Softens title camera drift and shortens interface transitions for greater visual comfort.',

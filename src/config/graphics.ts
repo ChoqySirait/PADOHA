@@ -13,14 +13,16 @@ export interface GraphicsPresetValues {
   readonly dragonDetail: DetailLevel;
   readonly bloom: BloomLevel;
   readonly antialias: AntiAliasLevel;
-  readonly shadows: boolean;
+  readonly reflections: boolean;
 }
 
 export interface WaterDetailConfig {
   readonly gridSegments: number;
   readonly fbmOctaves: number;
-  readonly spineFoamSamples: number;
-  readonly spineFoamStep: number;
+  /** Skala resolusi pantulan terhadap layar */
+  readonly mirrorScale: number;
+  /** Kepadatan partikel 0.25 .. 1 */
+  readonly particles: number;
   readonly detailNormal: 0 | 1;
 }
 
@@ -46,7 +48,7 @@ export interface AdaptiveStep {
   readonly dragonDetail: DetailLevel;
   readonly bloom: BloomLevel;
   readonly antialias: AntiAliasLevel;
-  readonly shadows: boolean;
+  readonly reflections: boolean;
 }
 
 export const GRAPHICS_PRESETS: Readonly<Record<ConcretePreset, GraphicsPresetValues>> = {
@@ -55,9 +57,9 @@ export const GRAPHICS_PRESETS: Readonly<Record<ConcretePreset, GraphicsPresetVal
     maxDpr: 1.0,
     waterDetail: 'low',
     dragonDetail: 'low',
-    bloom: 'off',
+    bloom: 'low',
     antialias: 'off',
-    shadows: false,
+    reflections: false,
   },
   medium: {
     renderScale: 1.0,
@@ -66,33 +68,33 @@ export const GRAPHICS_PRESETS: Readonly<Record<ConcretePreset, GraphicsPresetVal
     dragonDetail: 'medium',
     bloom: 'medium',
     antialias: 'smaa-low',
-    shadows: false,
+    reflections: true,
   },
   high: {
-    renderScale: 1.25,
+    renderScale: 1.0,
     maxDpr: 1.5,
     waterDetail: 'high',
     dragonDetail: 'high',
     bloom: 'high',
     antialias: 'smaa-medium',
-    shadows: true,
+    reflections: true,
   },
   ultra: {
-    renderScale: 1.5,
+    renderScale: 1.25,
     maxDpr: 2.0,
     waterDetail: 'ultra',
     dragonDetail: 'ultra',
     bloom: 'high',
     antialias: 'smaa-high',
-    shadows: true,
+    reflections: true,
   },
 };
 
 export const WATER_DETAIL_CONFIG: Readonly<Record<DetailLevel, WaterDetailConfig>> = {
-  low: { gridSegments: 128, fbmOctaves: 2, spineFoamSamples: 16, spineFoamStep: 8, detailNormal: 0 },
-  medium: { gridSegments: 240, fbmOctaves: 3, spineFoamSamples: 32, spineFoamStep: 4, detailNormal: 1 },
-  high: { gridSegments: 360, fbmOctaves: 5, spineFoamSamples: 64, spineFoamStep: 2, detailNormal: 1 },
-  ultra: { gridSegments: 480, fbmOctaves: 6, spineFoamSamples: 96, spineFoamStep: 1, detailNormal: 1 },
+  low: { gridSegments: 128, fbmOctaves: 2, mirrorScale: 0.25, particles: 0.35, detailNormal: 0 },
+  medium: { gridSegments: 240, fbmOctaves: 3, mirrorScale: 0.35, particles: 0.65, detailNormal: 1 },
+  high: { gridSegments: 360, fbmOctaves: 4, mirrorScale: 0.5, particles: 1, detailNormal: 1 },
+  ultra: { gridSegments: 480, fbmOctaves: 5, mirrorScale: 0.75, particles: 1, detailNormal: 1 },
 };
 
 export const DRAGON_DETAIL_CONFIG: Readonly<Record<DetailLevel, DragonDetailConfig>> = {
@@ -110,17 +112,17 @@ export const BLOOM_CONFIG: Readonly<Record<BloomLevel, BloomConfig>> = {
 };
 
 export const ADAPTIVE_WINDOW_FRAMES = 90;
-export const ADAPTIVE_DOWNGRADE_P95_MS = 20;
+export const ADAPTIVE_DOWNGRADE_P95_MS = 24;
 
 export const ADAPTIVE_LADDER: readonly AdaptiveStep[] = [
-  { label: 'dpr-1.5', maxDpr: 1.5, renderScale: 1.0, waterDetail: 'high', dragonDetail: 'high', bloom: 'high', antialias: 'smaa-medium', shadows: true },
-  { label: 'dpr-1.25', maxDpr: 1.25, renderScale: 1.0, waterDetail: 'high', dragonDetail: 'high', bloom: 'high', antialias: 'smaa-medium', shadows: true },
-  { label: 'dpr-1.0', maxDpr: 1.0, renderScale: 1.0, waterDetail: 'high', dragonDetail: 'high', bloom: 'high', antialias: 'smaa-medium', shadows: false },
-  { label: 'dpr-0.8', maxDpr: 0.8, renderScale: 1.0, waterDetail: 'high', dragonDetail: 'high', bloom: 'high', antialias: 'smaa-medium', shadows: false },
-  { label: 'water-med', maxDpr: 0.8, renderScale: 1.0, waterDetail: 'medium', dragonDetail: 'high', bloom: 'medium', antialias: 'smaa-low', shadows: false },
-  { label: 'water-low', maxDpr: 0.8, renderScale: 1.0, waterDetail: 'low', dragonDetail: 'medium', bloom: 'low', antialias: 'smaa-low', shadows: false },
-  { label: 'post-off', maxDpr: 0.8, renderScale: 1.0, waterDetail: 'low', dragonDetail: 'medium', bloom: 'off', antialias: 'off', shadows: false },
-  { label: 'dragon-low', maxDpr: 0.8, renderScale: 1.0, waterDetail: 'low', dragonDetail: 'low', bloom: 'off', antialias: 'off', shadows: false },
+  { label: 'dpr-1.5', maxDpr: 1.5, renderScale: 1.0, waterDetail: 'high', dragonDetail: 'high', bloom: 'high', antialias: 'smaa-medium', reflections: true },
+  { label: 'dpr-1.25', maxDpr: 1.25, renderScale: 1.0, waterDetail: 'high', dragonDetail: 'high', bloom: 'high', antialias: 'smaa-medium', reflections: true },
+  { label: 'dpr-1.0', maxDpr: 1.0, renderScale: 1.0, waterDetail: 'high', dragonDetail: 'high', bloom: 'high', antialias: 'smaa-medium', reflections: true },
+  { label: 'dpr-0.8', maxDpr: 0.8, renderScale: 1.0, waterDetail: 'high', dragonDetail: 'high', bloom: 'high', antialias: 'smaa-medium', reflections: true },
+  { label: 'water-med', maxDpr: 0.8, renderScale: 1.0, waterDetail: 'medium', dragonDetail: 'high', bloom: 'medium', antialias: 'smaa-low', reflections: true },
+  { label: 'water-low', maxDpr: 0.8, renderScale: 1.0, waterDetail: 'low', dragonDetail: 'medium', bloom: 'low', antialias: 'smaa-low', reflections: false },
+  { label: 'post-off', maxDpr: 0.8, renderScale: 1.0, waterDetail: 'low', dragonDetail: 'medium', bloom: 'off', antialias: 'off', reflections: false },
+  { label: 'dragon-low', maxDpr: 0.8, renderScale: 1.0, waterDetail: 'low', dragonDetail: 'low', bloom: 'off', antialias: 'off', reflections: false },
 ];
 
 export const BRIGHTNESS_MIN = 0.6;

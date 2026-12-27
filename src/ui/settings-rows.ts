@@ -15,7 +15,7 @@ import {
 import { Copy } from '../core/i18n';
 import { AppSettings, SettingsStore } from '../core/settings';
 
-export type SettingsTab = 'graphics' | 'comfort' | 'language';
+export type SettingsTab = 'graphics' | 'sound' | 'controls' | 'comfort' | 'language';
 
 export interface StepRowSpec {
   readonly kind: 'step';
@@ -49,6 +49,17 @@ function cycle<T>(list: readonly T[], current: T, dir: -1 | 1): T {
   const idx = list.indexOf(current);
   const start = idx === -1 ? 0 : idx;
   return list[(start + list.length + dir) % list.length]!;
+}
+
+const percent = (v: number): string => `${Math.round(v * 100)}%`;
+
+function volumeRow(id: 'volume' | 'musicVolume' | 'effectsVolume'): SliderRowSpec {
+  return {
+    kind: 'slider', id, min: 0, max: 1, stepSize: 0.05,
+    getValue: (s) => s[id],
+    format: percent,
+    setValue: (v, store) => store.update({ [id]: Math.round(v * 100) / 100 }),
+  };
 }
 
 export const SETTINGS_ROWS: Readonly<Record<SettingsTab, readonly SettingRowSpec[]>> = {
@@ -106,10 +117,10 @@ export const SETTINGS_ROWS: Readonly<Record<SettingsTab, readonly SettingRowSpec
     },
     {
       kind: 'step',
-      id: 'shadows',
-      getValueText: (s, c) => (s.shadows ? c.on : c.off),
+      id: 'reflections',
+      getValueText: (s, c) => (s.reflections ? c.on : c.off),
       step: (_dir, store) => {
-        store.updateQuality({ shadows: !store.current.shadows });
+        store.updateQuality({ reflections: !store.current.reflections });
       },
     },
     {
@@ -137,6 +148,20 @@ export const SETTINGS_ROWS: Readonly<Record<SettingsTab, readonly SettingRowSpec
       id: 'fullscreen',
       getValueText: (_s, c, fs) => (fs ? c.on : c.off),
       step: (_dir, _store, onToggleFs) => onToggleFs(),
+    },
+  ],
+  sound: [volumeRow('volume'), volumeRow('musicVolume'), volumeRow('effectsVolume')],
+  controls: [
+    {
+      kind: 'slider', id: 'sensitivity', min: 0.4, max: 1.8, stepSize: 0.05,
+      getValue: (s) => s.sensitivity,
+      format: percent,
+      setValue: (v, store) => store.update({ sensitivity: Math.round(v * 100) / 100 }),
+    },
+    {
+      kind: 'step', id: 'invertY',
+      getValueText: (s, c) => (s.invertY ? c.on : c.off),
+      step: (_dir, store) => store.update({ invertY: !store.current.invertY }),
     },
   ],
   comfort: [

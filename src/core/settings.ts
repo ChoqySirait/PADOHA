@@ -22,7 +22,7 @@ import {
 } from '../config/graphics';
 import { readStorage, writeStorage } from './storage';
 
-export const SETTINGS_STORAGE_KEY = 'padoha.settings.v1';
+export const SETTINGS_STORAGE_KEY = 'padoha.settings.v2';
 
 export interface AppSettings extends GraphicsPresetValues {
   readonly preset: QualityPreset;
@@ -31,6 +31,11 @@ export interface AppSettings extends GraphicsPresetValues {
   readonly reducedMotion: boolean;
   readonly textScale: TextScale;
   readonly locale: Locale;
+  readonly volume: number;
+  readonly musicVolume: number;
+  readonly effectsVolume: number;
+  readonly sensitivity: number;
+  readonly invertY: boolean;
 }
 
 export type QualityPatch = Partial<GraphicsPresetValues>;
@@ -44,7 +49,7 @@ const QUALITY_KEYS: readonly (keyof GraphicsPresetValues)[] = [
   'dragonDetail',
   'bloom',
   'antialias',
-  'shadows',
+  'reflections',
 ];
 
 const clamp = (value: number, min: number, max: number): number =>
@@ -60,13 +65,18 @@ function detectReducedMotion(): boolean {
 
 export function createDefaultSettings(): AppSettings {
   return {
-    preset: 'high',
+    preset: 'auto',
     ...GRAPHICS_PRESETS.high,
     brightness: BRIGHTNESS_DEFAULT,
     fov: FOV_DEFAULT,
     reducedMotion: detectReducedMotion(),
     textScale: 'normal',
     locale: 'id',
+    volume: 0.8,
+    musicVolume: 0.7,
+    effectsVolume: 1,
+    sensitivity: 1,
+    invertY: false,
   };
 }
 
@@ -117,12 +127,17 @@ export function sanitizeSettings(raw: unknown): AppSettings {
     dragonDetail: isOneOf(DETAIL_ORDER, obj.dragonDetail) ? obj.dragonDetail : seeded.dragonDetail,
     bloom: isOneOf(BLOOM_ORDER, obj.bloom) ? obj.bloom : seeded.bloom,
     antialias: isOneOf(AA_ORDER, obj.antialias) ? obj.antialias : seeded.antialias,
-    shadows: typeof obj.shadows === 'boolean' ? obj.shadows : seeded.shadows,
+    reflections: typeof obj.reflections === 'boolean' ? obj.reflections : seeded.reflections,
     brightness: num(obj.brightness, BRIGHTNESS_MIN, BRIGHTNESS_MAX, base.brightness),
     fov: Math.round(num(obj.fov, FOV_MIN, FOV_MAX, base.fov)),
     reducedMotion: typeof obj.reducedMotion === 'boolean' ? obj.reducedMotion : base.reducedMotion,
     textScale: isOneOf(TEXT_SCALE_ORDER, obj.textScale) ? obj.textScale : base.textScale,
     locale: isOneOf(LOCALE_ORDER, obj.locale) ? obj.locale : base.locale,
+    volume: num(obj.volume, 0, 1, base.volume),
+    musicVolume: num(obj.musicVolume, 0, 1, base.musicVolume),
+    effectsVolume: num(obj.effectsVolume, 0, 1, base.effectsVolume),
+    sensitivity: num(obj.sensitivity, 0.4, 1.8, base.sensitivity),
+    invertY: typeof obj.invertY === 'boolean' ? obj.invertY : base.invertY,
   };
 }
 
@@ -198,7 +213,7 @@ export class SettingsStore {
       ...(patch.dragonDetail !== undefined ? { dragonDetail: patch.dragonDetail } : {}),
       ...(patch.bloom !== undefined ? { bloom: patch.bloom } : {}),
       ...(patch.antialias !== undefined ? { antialias: patch.antialias } : {}),
-      ...(patch.shadows !== undefined ? { shadows: patch.shadows } : {}),
+      ...(patch.reflections !== undefined ? { reflections: patch.reflections } : {}),
     };
     const next = updateQualityOption(this.state, qualityPatch);
     this.commit({
@@ -210,6 +225,11 @@ export class SettingsStore {
       ...(patch.reducedMotion !== undefined ? { reducedMotion: patch.reducedMotion } : {}),
       ...(patch.textScale !== undefined ? { textScale: patch.textScale } : {}),
       ...(patch.locale !== undefined ? { locale: patch.locale } : {}),
+      ...(patch.volume !== undefined ? { volume: clamp(patch.volume, 0, 1) } : {}),
+      ...(patch.musicVolume !== undefined ? { musicVolume: clamp(patch.musicVolume, 0, 1) } : {}),
+      ...(patch.effectsVolume !== undefined ? { effectsVolume: clamp(patch.effectsVolume, 0, 1) } : {}),
+      ...(patch.sensitivity !== undefined ? { sensitivity: clamp(patch.sensitivity, 0.4, 1.8) } : {}),
+      ...(patch.invertY !== undefined ? { invertY: patch.invertY } : {}),
     });
   }
 

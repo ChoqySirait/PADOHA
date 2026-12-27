@@ -2,7 +2,7 @@ import { Copy, getCopy } from '../core/i18n';
 import { AppSettings, SettingsStore } from '../core/settings';
 import { SETTINGS_ROWS, SettingRowSpec, SettingsTab } from './settings-rows';
 
-const TABS: readonly SettingsTab[] = ['graphics', 'comfort', 'language'];
+const TABS: readonly SettingsTab[] = ['graphics', 'sound', 'controls', 'comfort', 'language'];
 
 export class SettingsMenu {
   readonly element: HTMLElement;
@@ -176,6 +176,8 @@ export class SettingsMenu {
     const copy = getCopy(this.store.current.locale);
     this.titleEl.textContent = copy.settings;
     this.tabButtons.get('graphics')!.textContent = copy.tabGraphics;
+    this.tabButtons.get('sound')!.textContent = copy.tabSound;
+    this.tabButtons.get('controls')!.textContent = copy.tabControls;
     this.tabButtons.get('comfort')!.textContent = copy.tabComfort;
     this.tabButtons.get('language')!.textContent = copy.tabLanguage;
     for (const [tab, btn] of this.tabButtons) {

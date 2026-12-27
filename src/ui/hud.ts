@@ -1,0 +1,130 @@
+import { FLIGHT, MAX_FEATHERS } from '../config/tuning';
+import { HudCopy } from '../core/i18n';
+import { Session } from '../game/session';
+
+const el = (cls: string, parent: HTMLElement, tag = 'div'): HTMLElement => {
+  const e = document.createElement(tag);
+  e.className = cls;
+  parent.append(e);
+  return e;
+};
+
+const FEATHER = '<svg viewBox="0 0 12 34" aria-hidden="true"><path d="M6 1C10 8 11 17 7 25L6.4 33H5.6L5 25C1 17 2 8 6 1Z"/></svg>';
+
+/** HUD tipis: bulu, Angin, jumlah ikatan, satu petunjuk, dan layar akhir. */
+export class Hud {
+  readonly element = document.createElement('div');
+  private readonly feathers: HTMLElement[] = [];
+  private readonly wind: HTMLElement;
+  private readonly windWrap: HTMLElement;
+  private readonly knots: HTMLElement[] = [];
+  private readonly hint: HTMLElement;
+  private readonly banner: HTMLElement;
+  private readonly vignette: HTMLElement;
+  private readonly end: HTMLElement;
+  private readonly endTitle: HTMLElement;
+  private readonly endStats: HTMLElement;
+  private readonly again: HTMLButtonElement;
+  private copy: HudCopy;
+  private hintText = '';
+  private bannerUntil = 0;
+  private hurt = 0;
+  private boosted = false;
+  private guarded = false;
+  private seenKnot = 0;
+
+  constructor(copy: HudCopy, knotCount: number, onAgain: () => void) {
+    this.copy = copy;
+    this.element.className = 'hud';
+    this.vignette = el('hud-hurt', this.element);
+    const left = el('hud-left', this.element);
+    const row = el('hud-feathers', left);
+    for (let i = 0; i < MAX_FEATHERS; i++) {
+      const f = el('hud-feather', row, 'span');
+      f.innerHTML = FEATHER;
+      this.feathers.push(f);
+    }
+    this.windWrap = el('hud-wind', left);
+    this.wind = el('hud-wind-fill', this.windWrap);
+    const right = el('hud-knots', this.element);
+    for (let i = 0; i < knotCount; i++) this.knots.push(el('hud-knot', right, 'span'));
+    this.banner = el('hud-banner', this.element);
+    this.hint = el('hud-hint', this.element);
+    this.hint.setAttribute('role', 'status');
+    this.end = el('hud-end', this.element);
+    this.endTitle = el('hud-end-title', this.end, 'h2');
+    this.endStats = el('hud-end-stats', this.end, 'p');
+    this.again = el('hud-again', this.end, 'button') as HTMLButtonElement;
+    this.again.type = 'button';
+    this.again.addEventListener('click', onAgain);
+  }
+
+  setCopy(copy: HudCopy): void {
+    this.copy = copy;
+    this.again.textContent = copy.again;
+  }
+
+  show(on: boolean): void {
+    this.element.classList.toggle('is-active', on);
+    this.end.classList.remove('is-active');
+    this.boosted = this.guarded = false;
+    this.seenKnot = 0;
+    this.bannerUntil = 0;
+  }
+
+  hurtFlash(): void {
+    this.hurt = 1;
+  }
+
+  bound(n: number): void {
+    this.banner.textContent = this.copy.bound[n - 1] ?? '';
+    this.bannerUntil = performance.now() + 2600;
+  }
+
+  finish(s: Session): void {
+    this.bannerUntil = 0;
+    const won = s.phase === 'won';
+    const m = Math.floor(s.playTime / 60);
+    const sec = Math.floor(s.playTime % 60).toString().padStart(2, '0');
+    this.endTitle.textContent = won ? this.copy.won : this.copy.lost;
+    this.endStats.textContent = `${this.copy.time} ${m}:${sec}  ·  ${this.copy.knots} ${s.boundCount}/${s.knots.length}  ·  ${this.copy.feathers} ${Math.max(0, s.feathers)}`;
+    this.again.textContent = this.copy.again;
+    this.end.classList.add('is-active');
+    this.again.focus({ preventScroll: true });
+  }
+
+  update(s: Session, dt: number): void {
+    const f = s.flight;
+    this.feathers.forEach((e, i) => e.classList.toggle('is-lost', i >= s.feathers));
+    this.wind.style.transform = `scaleX(${(f.wind / FLIGHT.windMax).toFixed(3)})`;
+    this.windWrap.classList.toggle('is-busy', f.wind < FLIGHT.windMax - 1);
+    this.windWrap.classList.toggle('is-fast', f.skimming);
+    this.knots.forEach((e, i) => {
+      const k = s.knots[i]!;
+      e.style.setProperty('--p', k.bound ? '1' : k.progress.toFixed(3));
+      e.classList.toggle('is-bound', k.bound);
+      e.classList.toggle('is-open', k.active);
+    });
+    this.hurt = Math.max(0, this.hurt - dt * 1.6);
+    this.vignette.style.opacity = this.hurt.toFixed(3);
+    this.banner.classList.toggle('is-active', performance.now() < this.bannerUntil);
+
+    this.boosted ||= f.boosting;
+    this.guarded ||= f.guarding;
+    if (s.active) this.seenKnot += dt;
+    const fire = s.fireballs.items.some((b) => b.active && !b.returned);
+    let text = '';
+    if (s.phase === 'playing') {
+      if (s.playTime < 4) text = this.copy.steer;
+      else if (!this.boosted) text = this.copy.boost;
+      else if (fire && !this.guarded) text = this.copy.guard;
+      else if (s.boundCount === 0 && s.active) text = this.copy.knot;
+      else if (f.wind < 18) text = this.copy.wind;
+    }
+    if (text !== this.hintText) {
+      this.hintText = text;
+      if (text) this.hint.textContent = text;
+      this.hint.classList.toggle('is-active', text !== '');
+    }
+  }
+}

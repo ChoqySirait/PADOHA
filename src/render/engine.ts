@@ -1,19 +1,20 @@
 import { Scene, Vector3, WebGLRenderer } from 'three';
-import {
-  DRAGON_DETAIL_CONFIG,
-  GraphicsPresetValues,
-  QualityPreset,
-  WATER_DETAIL_CONFIG,
-} from '../config/graphics';
-import { AppSettings } from '../core/settings';
+import { DRAGON_DETAIL_CONFIG, GraphicsPresetValues, QualityPreset, WATER_DETAIL_CONFIG } from '../config/graphics';
 import { AdaptiveQualityController } from '../core/adaptive';
+import { AppSettings } from '../core/settings';
+import { Session } from '../game/session';
 import { SharedUniforms } from './atmosphere';
 import { SwallowAndRibbon } from './bird';
 import { CalderaRing } from './caldera';
-import { CameraMode, CameraRig } from './camera';
+import { CameraRig } from './camera';
 import { PadohaDragon } from './dragon';
+import { Effects } from './effects';
+import { KnotRings } from './knots';
+import { ParticleField } from './particles';
 import { HdrPipeline } from './post';
+import { PlanarReflection } from './reflection';
 import { SkyDome } from './sky';
+import { createPuffTexture, createWaterTexture } from './textures';
 import { CalderaWater } from './water';
 
 export interface RenderStats {
@@ -35,12 +36,8 @@ export interface EngineCallbacks {
 function queryGpuName(gl: WebGL2RenderingContext): string {
   try {
     const ext = gl.getExtension('WEBGL_debug_renderer_info');
-    if (ext) {
-      const info = gl.getParameter(ext.UNMASKED_RENDERER_WEBGL);
-      if (typeof info === 'string' && info.length > 0) return info;
-    }
-    const fallback = gl.getParameter(gl.RENDERER);
-    return typeof fallback === 'string' ? fallback : 'WebGL2';
+    const info: unknown = gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER);
+    return typeof info === 'string' && info.length > 0 ? info : 'WebGL2';
   } catch {
     return 'WebGL2';
   }
@@ -48,228 +45,189 @@ function queryGpuName(gl: WebGL2RenderingContext): string {
 
 export function isWebGL2Available(canvas: HTMLCanvasElement): boolean {
   try {
-    const gl = canvas.getContext('webgl2', { antialias: false, powerPreference: 'high-performance' });
-    return gl !== null;
+    return canvas.getContext('webgl2', { antialias: false, powerPreference: 'high-performance' }) !== null;
   } catch {
     return false;
   }
 }
 
+/** Menggambar keadaan Session. Tidak mengubah aturan permainan. */
 export class RenderEngine {
   readonly cameraRig: CameraRig;
+  readonly effects: Effects;
+  readonly bird: SwallowAndRibbon;
   readonly gpuName: string;
+  onFlap: () => void = () => undefined;
 
   private readonly renderer: WebGLRenderer;
-  private readonly scene: Scene;
+  private readonly scene = new Scene();
   private readonly shared: SharedUniforms;
   private readonly sky: SkyDome;
   private readonly caldera: CalderaRing;
   private readonly dragon: PadohaDragon;
-  private readonly bird: SwallowAndRibbon;
   private readonly water: CalderaWater;
+  private readonly particles: ParticleField;
+  private readonly knots: KnotRings;
+  private readonly mirror = new PlanarReflection();
   private readonly post: HdrPipeline;
   private readonly adaptive = new AdaptiveQualityController();
-
-  private activeSettings: AppSettings;
-  private effectiveValues: GraphicsPresetValues;
-  private effectiveDpr = 1;
+  private readonly birdPos = new Vector3();
+  private readonly ripple = createWaterTexture();
+  private readonly puff = createPuffTexture();
+  private settings: AppSettings;
+  private values: GraphicsPresetValues;
+  private dpr = 1;
   private contextLost = false;
-  private lastSimTime = 0;
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
-    initialSettings: AppSettings,
-    initialCameraMode: CameraMode,
+    initial: AppSettings,
+    private readonly session: Session,
     private readonly callbacks: EngineCallbacks = {},
   ) {
-    this.activeSettings = initialSettings;
-    this.effectiveValues = this.resolveValues(initialSettings);
-
-    this.renderer = new WebGLRenderer({
-      canvas,
-      antialias: false,
-      powerPreference: 'high-performance',
-      preserveDrawingBuffer: true,
-    });
+    this.settings = initial;
+    this.values = this.resolveValues(initial);
+    this.renderer = new WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
     this.renderer.info.autoReset = false;
     this.gpuName = queryGpuName(this.renderer.getContext() as WebGL2RenderingContext);
-
-    this.scene = new Scene();
-    this.cameraRig = new CameraRig(initialCameraMode, initialSettings.fov);
-    this.cameraRig.setReducedMotion(initialSettings.reducedMotion);
-
-    const sun = new Vector3(0.28, 0.085, -1).normalize();
+    this.cameraRig = new CameraRig('title', initial.fov);
+    this.cameraRig.setReducedMotion(initial.reducedMotion);
     this.shared = {
-      uTime: { value: 0 },
-      uSunDir: { value: sun },
-      uStorm: { value: 1 },
+      uTime: { value: 0 }, uSunDir: { value: new Vector3(0.28, 0.085, -1).normalize() },
+      uStorm: { value: 1 }, uClip: { value: 0 }, uFlash: { value: 0 },
     };
 
-    const waterCfg = WATER_DETAIL_CONFIG[this.effectiveValues.waterDetail];
-    const dragonCfg = DRAGON_DETAIL_CONFIG[this.effectiveValues.dragonDetail];
-
-    this.sky = new SkyDome(this.scene, this.shared, waterCfg.fbmOctaves);
-    this.caldera = new CalderaRing(this.scene, this.shared, dragonCfg.calderaSegments, waterCfg.fbmOctaves);
+    const w = WATER_DETAIL_CONFIG[this.values.waterDetail];
+    const d = DRAGON_DETAIL_CONFIG[this.values.dragonDetail];
+    this.sky = new SkyDome(this.scene, this.shared, w.fbmOctaves);
+    this.caldera = new CalderaRing(this.scene, this.shared, d.calderaSegments, w.fbmOctaves);
     this.bird = new SwallowAndRibbon(this.scene, this.shared);
-    this.dragon = new PadohaDragon(this.scene, this.shared, this.bird.uBird, dragonCfg);
-    this.water = new CalderaWater(
-      this.scene,
-      this.shared,
-      this.bird.uBird,
-      this.dragon.spineTexture,
-      waterCfg,
-    );
-
+    this.dragon = new PadohaDragon(this.scene, this.shared, this.bird.uBird, d);
+    this.water = new CalderaWater(this.scene, this.shared, {
+      ripple: this.ripple, mirror: this.mirror.target.texture, mirrorMatrix: this.mirror.matrix,
+      uBird: this.bird.uBird, uFire: this.dragon.uFire, crossings: this.dragon.crossings,
+    }, w, this.values.reflections);
+    this.knots = new KnotRings(this.scene, session);
+    this.particles = new ParticleField(this.scene, this.shared, this.puff, 1500);
+    this.effects = new Effects(this.particles);
     this.post = new HdrPipeline(this.renderer, this.scene, this.cameraRig.camera, {
-      bloom: this.effectiveValues.bloom,
-      antialias: this.effectiveValues.antialias,
-      brightness: initialSettings.brightness,
+      bloom: this.values.bloom, antialias: this.values.antialias, brightness: initial.brightness,
     });
+    this.applyValues(this.values);
 
-    this.canvas.addEventListener('webglcontextlost', this.handleContextLost, false);
-    this.canvas.addEventListener('webglcontextrestored', this.handleContextRestored, false);
-    this.resize();
+    canvas.addEventListener('webglcontextlost', this.handleContextLost);
+    canvas.addEventListener('webglcontextrestored', this.handleContextRestored);
   }
 
-  get isContextLost(): boolean {
-    return this.contextLost;
+  /** Terang kilat 0..1. */
+  set flash(v: number) {
+    this.shared.uFlash.value = v;
+  }
+
+  get flash(): number {
+    return this.shared.uFlash.value;
   }
 
   async warmup(): Promise<void> {
-    this.updateScene(0);
-    if (typeof this.renderer.compileAsync === 'function') {
-      await this.renderer.compileAsync(this.scene, this.cameraRig.camera);
-    }
-    this.renderFrame(0, 0);
+    this.bird.setVisible(true);
+    await this.renderer.compileAsync(this.scene, this.cameraRig.camera);
+    this.render(1, 1 / 60);
   }
 
   applySettings(settings: AppSettings): void {
-    const switchingToAuto = settings.preset === 'auto' && this.activeSettings.preset !== 'auto';
-    if (switchingToAuto) {
-      this.adaptive.reset();
-    }
-    this.activeSettings = settings;
+    if (settings.preset === 'auto' && this.settings.preset !== 'auto') this.adaptive.reset();
+    this.settings = settings;
     this.cameraRig.setFov(settings.fov);
     this.cameraRig.setReducedMotion(settings.reducedMotion);
     this.post.setBrightness(settings.brightness);
-
-    const nextValues = this.resolveValues(settings);
-    this.applyEffectiveValues(nextValues);
+    this.applyValues(this.resolveValues(settings));
   }
 
-  recordAdaptiveFrame(frameMs: number): void {
-    if (this.activeSettings.preset !== 'auto' || this.contextLost) return;
-    const downgraded = this.adaptive.recordFrame(frameMs);
-    if (downgraded) {
-      this.applyEffectiveValues(this.adaptive.applyToValues());
+  /** Mengukur beban hanya saat simulasi berjalan normal. */
+  measure(frameMs: number): void {
+    if (this.settings.preset !== 'auto' || this.contextLost) return;
+    if (this.adaptive.recordFrame(frameMs)) this.applyValues(this.adaptive.applyToValues());
+  }
+
+  render(alpha: number, dt: number): void {
+    if (this.contextLost) return;
+    const s = this.session;
+    const flying = s.phase !== 'idle';
+    this.shared.uTime.value = s.time;
+    this.shared.uStorm.value = s.storm;
+    this.birdPos.lerpVectors(s.flight.previous, s.flight.position, alpha);
+    this.bird.setVisible(flying && s.phase !== 'lost');
+    if (this.bird.update(s, dt, this.birdPos) && flying) this.onFlap();
+    if (!flying) this.bird.uBird.value.set(0, -500, 0);
+    this.dragon.update(s.dragon, s.time, dt);
+    this.updateFireLights();
+    this.knots.update(s, dt);
+    this.cameraRig.update(dt, s, this.birdPos, s.time, this.effects.shake);
+    this.effects.update(dt, s, this.dragon, this.cameraRig.camera.position, s.phase === 'playing' || s.phase === 'won');
+
+    this.renderer.info.reset();
+    if (this.values.reflections) {
+      this.mirror.render(this.renderer, this.scene, this.cameraRig.camera, [this.water.mesh, this.particles.mesh], this.shared);
     }
-  }
-
-  step(dt: number): void {
-    this.cameraRig.step(dt);
-  }
-
-  renderFrame(t: number, frameMs: number): void {
-    if (this.contextLost) return;
-    this.lastSimTime = t;
-    if (frameMs > 0) this.recordAdaptiveFrame(frameMs);
-    this.updateScene(t);
-    this.renderer.info.reset();
-    this.post.render();
-  }
-
-  renderStatic(t: number): void {
-    if (this.contextLost) return;
-    this.lastSimTime = t;
-    this.updateScene(t);
-    this.renderer.info.reset();
-    this.post.render();
+    this.post.render(dt);
   }
 
   resize(): void {
     const width = Math.max(1, window.innerWidth);
     const height = Math.max(1, window.innerHeight);
-    this.effectiveDpr = this.computeDpr(this.activeSettings, this.effectiveValues);
-    this.renderer.setPixelRatio(this.effectiveDpr);
+    const base = Math.min(window.devicePixelRatio || 1, this.values.maxDpr);
+    this.dpr = Math.max(0.5, Math.min(2, base * this.values.renderScale));
+    this.renderer.setPixelRatio(this.dpr);
     this.renderer.setSize(width, height, false);
     this.cameraRig.setAspect(width / height);
     this.post.setSize(width, height);
-    this.renderStatic(this.lastSimTime);
+    this.mirror.setSize(width * this.dpr, height * this.dpr, WATER_DETAIL_CONFIG[this.values.waterDetail].mirrorScale);
   }
 
   getStats(): RenderStats {
     const info = this.renderer.info;
+    const auto = this.settings.preset === 'auto';
     return {
-      drawCalls: info.render.calls,
-      triangles: info.render.triangles,
-      preset: this.activeSettings.preset,
-      effectiveTier: this.activeSettings.preset === 'auto'
-        ? `auto:${this.adaptive.currentStep.label}`
-        : this.activeSettings.preset,
-      renderWidth: this.canvas.width,
-      renderHeight: this.canvas.height,
-      dpr: this.effectiveDpr,
-      gpuName: this.gpuName,
+      drawCalls: info.render.calls, triangles: info.render.triangles, preset: this.settings.preset,
+      effectiveTier: auto ? `auto:${this.adaptive.currentStep.label}` : this.settings.preset,
+      renderWidth: this.canvas.width, renderHeight: this.canvas.height, dpr: this.dpr, gpuName: this.gpuName,
     };
   }
 
   dispose(): void {
     this.canvas.removeEventListener('webglcontextlost', this.handleContextLost);
     this.canvas.removeEventListener('webglcontextrestored', this.handleContextRestored);
-    this.sky.dispose();
-    this.caldera.dispose();
-    this.dragon.dispose();
-    this.bird.dispose();
-    this.water.dispose();
-    this.post.dispose();
-    this.renderer.dispose();
-  }
-
-  private resolveValues(settings: AppSettings): GraphicsPresetValues {
-    if (settings.preset === 'auto') {
-      return this.adaptive.applyToValues();
+    for (const part of [this.sky, this.caldera, this.dragon, this.bird, this.water, this.knots, this.particles, this.mirror, this.post, this.ripple, this.puff, this.renderer]) {
+      part.dispose();
     }
-    return {
-      renderScale: settings.renderScale,
-      maxDpr: settings.maxDpr,
-      waterDetail: settings.waterDetail,
-      dragonDetail: settings.dragonDetail,
-      bloom: settings.bloom,
-      antialias: settings.antialias,
-      shadows: settings.shadows,
-    };
   }
 
-  private applyEffectiveValues(values: GraphicsPresetValues): void {
-    this.effectiveValues = values;
-    const waterCfg = WATER_DETAIL_CONFIG[values.waterDetail];
-    const dragonCfg = DRAGON_DETAIL_CONFIG[values.dragonDetail];
-    this.sky.applyOctaves(waterCfg.fbmOctaves);
-    this.caldera.applyDetail(dragonCfg.calderaSegments, waterCfg.fbmOctaves);
-    this.dragon.applyDetail(dragonCfg);
-    this.water.applyDetail(waterCfg);
-    this.post.applySettings({
-      bloom: values.bloom,
-      antialias: values.antialias,
-      brightness: this.activeSettings.brightness,
-    });
+  private updateFireLights(): void {
+    const lights = this.dragon.uFire.value;
+    let n = 0;
+    for (const f of this.session.fireballs.items) {
+      if (f.active && n < 3) lights[n++]!.set(f.position.x, f.position.y, f.position.z, 1);
+    }
+    const m = this.session.dragon.mouth;
+    if (n < 4) lights[n++]!.set(m.x, m.y, m.z, this.session.dragon.charge * 0.6);
+    for (; n < 4; n++) lights[n]!.w = 0;
+  }
+
+  private resolveValues(s: AppSettings): GraphicsPresetValues {
+    return s.preset === 'auto' ? this.adaptive.applyToValues() : s;
+  }
+
+  private applyValues(v: GraphicsPresetValues): void {
+    this.values = v;
+    const w = WATER_DETAIL_CONFIG[v.waterDetail];
+    const d = DRAGON_DETAIL_CONFIG[v.dragonDetail];
+    this.sky.applyOctaves(w.fbmOctaves);
+    this.caldera.applyDetail(d.calderaSegments, w.fbmOctaves);
+    this.dragon.applyDetail(d);
+    this.water.applyDetail(w, v.reflections);
+    this.particles.setBudget(w.particles);
+    this.post.applySettings({ bloom: v.bloom, antialias: v.antialias, brightness: this.settings.brightness });
     this.resize();
-  }
-
-  private computeDpr(settings: AppSettings, values: GraphicsPresetValues): number {
-    const device = window.devicePixelRatio || 1;
-    if (settings.preset === 'auto') {
-      return Math.max(0.75, Math.min(device, values.maxDpr));
-    }
-    const base = Math.min(device, values.maxDpr);
-    return Math.max(0.5, Math.min(2.0, base * values.renderScale));
-  }
-
-  private updateScene(t: number): void {
-    this.shared.uTime.value = t;
-    this.dragon.update(t);
-    this.bird.update(t, this.dragon);
-    this.cameraRig.update(t, this.bird, this.shared.uStorm.value);
   }
 
   private readonly handleContextLost = (event: Event): void => {

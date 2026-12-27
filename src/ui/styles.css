@@ -308,6 +308,7 @@ canvas#c {
   background: rgba(10, 13, 20, 0.62);
   border: 1px solid var(--c-rule);
   color: var(--c-bone);
+  font-family: var(--font-body);
   font-size: 0.9rem;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -736,4 +737,182 @@ canvas#c {
   .settings-detail {
     display: none;
   }
+}
+
+/* HUD permainan: tipis, hangat, dan menghilang saat tidak dibutuhkan */
+.hud {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 600ms ease;
+  color: var(--c-bone);
+  font-family: var(--font-body);
+}
+
+.hud.is-active {
+  opacity: 1;
+}
+
+.hud-hurt {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background: radial-gradient(ellipse at center, transparent 42%, rgba(190, 40, 8, 0.62) 100%);
+}
+
+.hud-left {
+  position: absolute;
+  left: max(clamp(1rem, 3vw, 2.5rem), env(safe-area-inset-left));
+  bottom: clamp(1rem, 4vh, 2.5rem);
+}
+
+.hud-feathers {
+  display: flex;
+  gap: 0.4rem;
+}
+
+.hud-feather svg {
+  display: block;
+  width: calc(0.78rem * var(--ui-scale));
+  height: calc(2.2rem * var(--ui-scale));
+  fill: var(--c-gold);
+  filter: drop-shadow(0 0 6px rgba(242, 165, 65, 0.55));
+  transform: rotate(9deg);
+  transition: fill 300ms ease, transform 500ms ease, opacity 500ms ease;
+}
+
+.hud-feather.is-lost svg {
+  fill: rgba(237, 227, 208, 0.22);
+  filter: none;
+  transform: rotate(24deg) translateY(4px);
+}
+
+.hud-wind {
+  width: clamp(9rem, 15vw, 14rem);
+  height: 4px;
+  margin-top: 0.8rem;
+  background: rgba(237, 227, 208, 0.2);
+  opacity: 0.35;
+  transition: opacity 300ms ease;
+}
+
+.hud-wind.is-busy {
+  opacity: 1;
+}
+
+.hud-wind-fill {
+  height: 100%;
+  background: var(--c-bone);
+  transform-origin: left;
+}
+
+.hud-wind.is-fast .hud-wind-fill {
+  background: var(--c-gold);
+  box-shadow: 0 0 10px var(--c-gold);
+}
+
+.hud-knots {
+  position: absolute;
+  right: max(clamp(1rem, 3vw, 2.5rem), env(safe-area-inset-right));
+  bottom: clamp(1rem, 4vh, 2.5rem);
+  display: flex;
+  gap: 0.7rem;
+}
+
+.hud-knot {
+  width: calc(2.1rem * var(--ui-scale));
+  height: calc(2.1rem * var(--ui-scale));
+  border-radius: 50%;
+  background: conic-gradient(var(--c-gold) calc(var(--p, 0) * 360deg), rgba(237, 227, 208, 0.2) 0);
+  -webkit-mask: radial-gradient(circle, transparent 57%, #000 60%);
+  mask: radial-gradient(circle, transparent 57%, #000 60%);
+  opacity: 0.55;
+  transition: opacity 300ms ease;
+}
+
+.hud-knot.is-open,
+.hud-knot.is-bound {
+  opacity: 1;
+}
+
+.hud-hint,
+.hud-banner {
+  position: absolute;
+  left: 50%;
+  transform: translate(-50%, 8px);
+  max-width: min(90vw, 44rem);
+  text-align: center;
+  opacity: 0;
+  transition: opacity 400ms ease, transform 400ms ease;
+  text-shadow: 0 1px 14px rgba(10, 13, 20, 0.95), 0 0 3px rgba(10, 13, 20, 0.8);
+}
+
+.hud-hint {
+  bottom: clamp(5rem, 17vh, 9rem);
+  font-size: calc(1.2rem * var(--ui-scale));
+}
+
+.hud-banner {
+  top: 20vh;
+  font-family: var(--font-display);
+  font-size: calc(clamp(1.7rem, 3.6vw, 3rem) * var(--ui-scale));
+}
+
+.hud-hint.is-active,
+.hud-banner.is-active {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+.hud-end {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  opacity: 0;
+  visibility: hidden;
+  background: radial-gradient(ellipse at center, rgba(10, 13, 20, 0.72), rgba(10, 13, 20, 0.35) 70%);
+  transition: opacity 900ms ease 500ms, visibility 0s linear 500ms;
+}
+
+.hud-end.is-active {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+
+.hud-end-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: calc(clamp(2.2rem, 5.4vw, 4.4rem) * var(--ui-scale));
+}
+
+.hud-end-stats {
+  margin: 0;
+  font-size: calc(1.2rem * var(--ui-scale));
+  font-variant-numeric: tabular-nums;
+}
+
+.hud-again {
+  margin-top: 0.8rem;
+  padding: 0.6rem 1.7rem;
+  border: 1px solid var(--c-gold);
+  background: rgba(10, 13, 20, 0.55);
+  color: var(--c-bone);
+  font-family: var(--font-display);
+  font-size: calc(1.3rem * var(--ui-scale));
+  cursor: pointer;
+}
+
+.hud-again:hover,
+.hud-again:focus-visible {
+  background: var(--c-gold);
+  color: var(--c-night);
+  outline: none;
 }

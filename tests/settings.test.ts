@@ -38,7 +38,7 @@ describe('Preset grafis dan setelan', () => {
       expect(next.dragonDetail).toBe(expected.dragonDetail);
       expect(next.bloom).toBe(expected.bloom);
       expect(next.antialias).toBe(expected.antialias);
-      expect(next.shadows).toBe(expected.shadows);
+      expect(next.reflections).toBe(expected.reflections);
     }
   });
 
@@ -49,7 +49,7 @@ describe('Preset grafis dan setelan', () => {
     expect(updateQualityOption(base, { bloom: 'off' }).preset).toBe('custom');
     expect(updateQualityOption(base, { antialias: 'off' }).preset).toBe('custom');
     expect(updateQualityOption(base, { renderScale: 0.9 }).preset).toBe('custom');
-    expect(updateQualityOption(base, { shadows: false }).preset).toBe('custom');
+    expect(updateQualityOption(base, { reflections: false }).preset).toBe('custom');
     // Mengubah ke nilai yang sama tidak mengubah preset.
     expect(updateQualityOption(base, { waterDetail: 'high' }).preset).toBe('high');
   });

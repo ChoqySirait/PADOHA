@@ -71,7 +71,7 @@ export class AdaptiveQualityController {
       dragonDetail: step.dragonDetail,
       bloom: step.bloom,
       antialias: step.antialias,
-      shadows: step.shadows,
+      reflections: step.reflections,
     };
   }
 }

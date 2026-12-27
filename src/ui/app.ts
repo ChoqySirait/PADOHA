@@ -1,6 +1,6 @@
 import { getCopy } from '../core/i18n';
 import { AppSettings, SettingsStore } from '../core/settings';
-import { RenderEngine } from '../render/engine';
+import { Director } from '../core/director';
 import { AboutScreen } from './about';
 import { LoadingVeil } from './loading';
 import { SettingsMenu } from './settings-menu';
@@ -21,7 +21,7 @@ export class AppShell {
 
   constructor(
     private readonly store: SettingsStore,
-    private readonly engine: RenderEngine,
+    private readonly director: Director,
   ) {
     this.root = document.createElement('div');
     this.root.className = 'ui-root';
@@ -60,7 +60,7 @@ export class AppShell {
     this.statusBanner.textContent = copy.contextLost;
 
     this.root.append(this.title.element, this.settings.element, this.about.element);
-    document.body.append(this.root, this.playHint, this.loading.element, this.statusBanner);
+    document.body.append(this.director.hud.element, this.root, this.playHint, this.loading.element, this.statusBanner);
 
     this.applyDomSettings(this.store.current);
     this.store.subscribe((next) => this.applyDomSettings(next));
@@ -79,6 +79,7 @@ export class AppShell {
   }
 
   setMode(next: ScreenMode): void {
+    const was = this.mode;
     this.mode = next;
     this.title.hide();
     this.settings.hide();
@@ -86,14 +87,15 @@ export class AppShell {
     this.playHint.classList.toggle('is-active', next === 'play');
 
     if (next === 'title') {
-      this.engine.cameraRig.returnToTitle();
+      if (was === 'play') this.director.quit();
       this.title.show();
     } else if (next === 'settings') {
       this.settings.show();
     } else if (next === 'about') {
       this.about.show();
     } else {
-      this.engine.cameraRig.startPlay();
+      (document.activeElement as HTMLElement | null)?.blur();
+      this.director.play();
     }
   }
 
@@ -146,6 +148,10 @@ export class AppShell {
         void this.toggleFullscreen();
         return;
       }
+    }
+    if (this.mode !== 'play') {
+      if (event.key.startsWith('Arrow') || event.key === 'Tab') this.director.ui('move');
+      else if (event.key === 'Enter' || event.key === 'Escape' || event.key === ' ') this.director.ui('select');
     }
     if (this.mode === 'title') {
       this.title.handleKey(event);

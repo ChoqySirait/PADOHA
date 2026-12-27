@@ -137,8 +137,8 @@ export class HdrPipeline {
     this.composer.setSize(width, height, false);
   }
 
-  render(): void {
-    this.composer.render();
+  render(dt?: number): void {
+    this.composer.render(dt);
   }
 
   dispose(): void {
