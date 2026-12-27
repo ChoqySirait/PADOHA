@@ -4,6 +4,10 @@ export interface SharedUniforms {
   readonly uTime: { value: number };
   readonly uSunDir: { value: Vector3 };
   readonly uStorm: { value: number };
+  /** 1 saat merender pantulan: buang semua yang di bawah air. */
+  readonly uClip: { value: number };
+  /** Kilat, 0..1 */
+  readonly uFlash: { value: number };
 }
 
 /** Langit dan kabut memakai fungsi yang sama supaya horizon menyatu. */
@@ -12,6 +16,7 @@ export const ATMOSPHERE_GLSL = /* glsl */ `
 #define FBM_OCTAVES 5
 #endif
 uniform vec3 uSunDir;
+uniform float uClip, uFlash;
 vec3 skyColor(vec3 d) {
   float y = max(d.y, 0.0);
   float s = max(dot(d, uSunDir), 0.0);
@@ -23,6 +28,7 @@ vec3 skyColor(vec3 d) {
   vec3 c = mix(hz, mid, smoothstep(0.0, 0.22, y));
   c = mix(c, zenith, smoothstep(0.15, 0.75, y));
   c += vec3(1.0, 0.52, 0.22) * (pow(s, 12.0) * 0.35 + pow(s, 160.0) * 0.9);
+  c += vec3(0.55, 0.62, 0.85) * uFlash * (0.35 + 0.65 * smoothstep(0.7, 0.0, y));
   return c;
 }
 vec3 applyFog(vec3 col, vec3 world, vec3 cam) {

@@ -10,19 +10,35 @@ void main() {
 
 const SKY_FRAG = /* glsl */ `
 ${ATMOSPHERE_GLSL}
-uniform float uTime;
+uniform float uTime, uStorm;
 varying vec3 vD;
 void main() {
   vec3 d = normalize(vD);
   vec3 c = skyColor(d);
-  if (d.y > 0.0) {
-    vec2 p = d.xz / (d.y + 0.14) * 1.5;
-    float n = fbm(p * vec2(1.0, 1.7) + uTime * 0.008);
-    float cl = smoothstep(0.42, 0.78, n) * smoothstep(0.0, 0.12, d.y);
-    float edge = smoothstep(0.42, 0.55, n) - smoothstep(0.55, 0.75, n);
-    float s = pow(max(dot(d, uSunDir), 0.0), 5.0);
-    c = mix(c, vec3(0.05, 0.052, 0.08) + vec3(0.9, 0.33, 0.12) * s * 0.45, cl * 0.85);
-    c += vec3(1.0, 0.45, 0.18) * edge * s * 0.5 * smoothstep(0.0, 0.12, d.y);
+  if (d.y > -0.02) {
+    float y = max(d.y, 0.0);
+    float cover = clamp((uStorm - 1.0) * 0.55, -0.12, 0.35);
+    // Dua lapis awan: awan tinggi tipis dan gumpalan rendah yang tebal dan bercahaya di tepinya.
+    vec2 hi = d.xz / (y + 0.22) * 0.9 + uTime * vec2(0.004, 0.002);
+    float cir = fbm(hi * vec2(0.8, 3.2));
+    vec2 p = d.xz / (y + 0.13) * 1.25 + uTime * vec2(0.010, 0.004);
+    vec2 warp = vec2(fbm(p * 0.7), fbm(p * 0.7 + 7.3)) - 0.5;
+    float n = fbm(p * vec2(1.0, 1.5) + warp * (0.4 + 1.0 * smoothstep(0.0, 0.35, y)));
+    vec2 sl = normalize(uSunDir.xz) * 0.16;
+    float n2 = fbm((p + sl) * vec2(1.0, 1.5) + warp * (0.4 + 1.0 * smoothstep(0.0, 0.35, y)));
+    float dens = smoothstep(0.47 - cover, 0.74 - cover * 0.5, n);
+    float lit = clamp((n - n2) * 4.2 + 0.42, 0.0, 1.0);
+    float s = max(dot(d, uSunDir), 0.0);
+    float glow = pow(s, 4.0);
+    vec3 shade = mix(vec3(0.045, 0.045, 0.070), vec3(0.20, 0.105, 0.085), glow);
+    vec3 light = mix(vec3(0.21, 0.165, 0.19), vec3(1.55, 0.66, 0.27), glow);
+    vec3 cloud = mix(shade, light, lit * lit) + vec3(1.5, 0.62, 0.22) * pow(s, 9.0) * (1.0 - dens) * dens * 2.6;
+    cloud += vec3(0.6, 0.68, 0.95) * uFlash * (0.4 + lit);
+    float fade = smoothstep(0.0, 0.10, d.y);
+    c = mix(c, light * 0.75, smoothstep(0.5, 0.85, cir) * 0.35 * fade);
+    c = mix(c, cloud, dens * 0.93 * fade);
+    // Cakram matahari
+    c += vec3(14.0, 6.4, 2.6) * smoothstep(0.99955, 0.99985, s) * (1.0 - dens * 0.85);
   }
   gl_FragColor = vec4(c, 1.0);
 }`;
@@ -61,11 +77,7 @@ export class SkyDome {
       side: BackSide,
       depthWrite: false,
       defines: { FBM_OCTAVES: octaves },
-      uniforms: {
-        uTime: this.shared.uTime,
-        uSunDir: this.shared.uSunDir,
-        uStorm: this.shared.uStorm,
-      },
+      uniforms: { ...this.shared },
       vertexShader: SKY_VERT,
       fragmentShader: SKY_FRAG,
     });

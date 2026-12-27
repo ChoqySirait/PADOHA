@@ -1,181 +1,253 @@
 import {
-  AdditiveBlending,
-  BufferAttribute,
-  BufferGeometry,
-  DoubleSide,
-  Matrix4,
-  Mesh,
-  Quaternion,
-  Scene,
-  ShaderMaterial,
-  Vector3,
+  AdditiveBlending, BufferAttribute, BufferGeometry, DoubleSide, Euler, Mesh, Quaternion, Scene, ShaderMaterial, Vector3,
 } from 'three';
-import { SharedUniforms } from './atmosphere';
-import { PadohaDragon } from './dragon';
+import { Session } from '../game/session';
+import { ATMOSPHERE_GLSL, SharedUniforms } from './atmosphere';
+import { meshFromSdf, smin } from './surface-nets';
 
-const RIBBON_SEGMENTS = 200;
+const TRAIL = 90;
 
-const BIRD_VERT = /* glsl */ `
-uniform float uFlap;
-varying vec3 vW;
-varying float vT;
+const VERT = /* glsl */ `
+attribute vec3 aWing; // x = jarak dari pundak, y = posisi tali busur, z = bagian: 0 badan, 1 sayap, 2 ekor
+uniform float uFlap, uFold, uTime;
+varying vec3 vW, vL, vWing;
+varying vec3 vN;
 void main() {
   vec3 p = position;
-  float s = abs(p.x);
-  float a = uFlap * (0.35 + s * 0.32);
-  if (s > 0.12) { p.y += sin(a) * (s - 0.12); }
-  vT = s;
+  if (aWing.z > 0.5 && aWing.z < 1.5) {
+    float s = aWing.x, side = sign(p.x);
+    float inner = uFlap * 0.55, outer = uFlap * 0.62 - 0.12;
+    float lift = sin(inner) * min(s, 0.4) + sin(inner + outer) * max(s - 0.4, 0.0);
+    p.y += lift * 3.1;
+    p.x *= mix(1.0, 0.42, uFold) * (1.0 - abs(uFlap) * 0.10 * s);
+    p.z += uFold * s * s * 1.9 + abs(uFlap) * s * 0.12;
+  } else if (aWing.z > 1.5) {
+    p.x *= mix(1.0, 0.45, uFold);
+    p.y += sin(uTime * 7.0 + aWing.x * 3.0) * 0.05 * aWing.x;
+  }
+  vL = position; vWing = aWing;
   vW = (modelMatrix * vec4(p, 1.0)).xyz;
+  vN = normalize(mat3(modelMatrix) * normal);
   gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0);
 }`;
 
-const BIRD_FRAG = /* glsl */ `
-varying vec3 vW;
-varying float vT;
+const FRAG = /* glsl */ `
+${ATMOSPHERE_GLSL}
+uniform float uGuard, uHurt, uTime;
+varying vec3 vW, vL, vWing, vN;
 void main() {
-  vec3 n = normalize(cross(dFdx(vW), dFdy(vW)));
-  float l = 0.55 + 0.45 * abs(n.y);
-  gl_FragColor = vec4(mix(vec3(1.15, 0.78, 0.42), vec3(2.0, 0.9, 0.22), smoothstep(0.6, 2.6, vT)) * l, 1.0);
+  if (uClip > 0.5 && vW.y < 0.0) discard;
+  vec3 v = normalize(cameraPosition - vW);
+  vec3 n = vWing.z < 0.5 ? normalize(vN) : normalize(cross(dFdx(vW), dFdy(vW)));
+  if (dot(n, v) < 0.0) n = -n;
+  vec3 steel = mix(vec3(0.018, 0.035, 0.085), vec3(0.05, 0.12, 0.22), pow(1.0 - max(dot(n, v), 0.0), 2.0));
+  vec3 al; float feather = 1.0;
+  if (vWing.z < 0.5) {
+    float under = smoothstep(0.03, -0.10, vL.y);
+    al = mix(steel, vec3(0.40, 0.31, 0.21), under * smoothstep(-0.65, -0.35, vL.z));
+    al = mix(al, vec3(0.42, 0.10, 0.035), smoothstep(-0.52, -0.66, vL.z) * smoothstep(-0.98, -0.86, vL.z) * smoothstep(0.10, 0.0, vL.y));
+    al = mix(al, vec3(0.012), smoothstep(-0.93, -0.98, vL.z));
+    vec2 eye = vec2(vL.z + 0.80, vL.y - 0.055); if (length(eye) < 0.032 && abs(vL.x) > 0.06) al = vec3(0.003);
+    al *= 0.8 + 0.35 * noise(vL.xz * 26.0 + vL.y * 14.0);
+  } else {
+    // Bulu terbang: garis tulang bulu dan tepi belakang bergerigi.
+    float q = vWing.z < 1.5 ? vWing.x * 17.0 + vWing.y * 2.2 : vWing.y * 5.0;
+    float f = fract(q);
+    float edge = vWing.z < 1.5 ? 1.0 - 0.13 * abs(f - 0.5) * 2.0 : 1.0;
+    if (vWing.z < 1.5 && vWing.y > edge) discard;
+    feather = smoothstep(0.0, 0.12, f) * (0.72 + 0.28 * f);
+    al = mix(steel, vec3(0.05, 0.042, 0.045), smoothstep(0.35, 0.8, vWing.y)) * (0.65 + 0.5 * feather);
+    if (vL.y > vW.y) al *= 1.0;
+  }
+  vec3 sun = vec3(5.0, 2.4, 1.1);
+  float nl = max(dot(n, uSunDir), 0.0);
+  vec3 c = al * (mix(vec3(0.18, 0.13, 0.12), vec3(0.45, 0.55, 0.8), 0.5 + 0.5 * n.y) + sun * nl);
+  c += sun * pow(max(dot(n, normalize(v + uSunDir)), 0.0), 38.0) * 0.10;
+  // Cahaya matahari menembus bulu tipis
+  if (vWing.z > 0.5) c += vec3(1.5, 0.55, 0.16) * pow(max(dot(-v, uSunDir), 0.0), 3.0) * 0.30 * feather;
+  float rim = pow(1.0 - max(dot(n, v), 0.0), 2.2);
+  vec3 gold = vec3(2.6, 1.30, 0.38);
+  float tip = vWing.z < 0.5 ? 0.0 : smoothstep(0.45, 1.0, vWing.x) * 0.55 + smoothstep(0.88, 0.0, vWing.y) * smoothstep(0.10, 0.0, vWing.y) * 0.8;
+  c += gold * (rim * 0.10 + tip * (0.40 + 0.35 * feather)) + gold * uGuard * (0.6 + rim * 2.2);
+  c = mix(c, vec3(3.0, 0.35, 0.08), uHurt * 0.7);
+  gl_FragColor = vec4(applyFog(c, vW, cameraPosition), 1.0);
 }`;
 
-function buildBirdGeometry(): BufferGeometry {
-  const v: number[] = [];
-  const tri = (...pts: readonly (readonly [number, number, number])[]): void => {
-    for (const q of pts) v.push(q[0], q[1], q[2]);
-  };
-  const nose = [0, 0, -1.05] as const;
-  const top = [0, 0.27, -0.3] as const;
-  const bot = [0, -0.23, -0.2] as const;
-  const back = [0, 0.05, 0.85] as const;
-  for (const s of [-1, 1]) {
-    const side = [s * 0.25, 0, -0.25] as const;
-    tri(nose, side, top);
-    tri(nose, bot, side);
-    tri(top, side, back);
-    tri(bot, back, side);
-    const r0 = [s * 0.16, 0.08, -0.55] as const;
-    const r1 = [s * 0.16, 0.05, 0.25] as const;
-    const m0 = [s * 1.15, 0.2, -0.72] as const;
-    const m1 = [s * 1.05, 0.14, 0.06] as const;
-    const e0 = [s * 2.0, 0.17, -0.2] as const;
-    const tip = [s * 2.75, 0.06, 0.85] as const;
-    tri(r0, m0, r1);
-    tri(m0, m1, r1);
-    tri(m0, e0, m1);
-    tri(e0, tip, m1);
-    tri([0, 0.05, 0.6], [s * 0.2, 0.03, 0.95], [s * 0.62, 0, 2.35]);
-  }
-  const geo = new BufferGeometry();
-  geo.setAttribute('position', new BufferAttribute(new Float32Array(v), 3));
-  return geo;
+function bodySdf(x: number, y: number, z: number): number {
+  const r = Math.hypot(x, y * 1.08);
+  const t = Math.max(0, Math.min(1, (z + 0.62) / 1.25));
+  const prof = 0.235 * Math.pow(Math.sin(Math.PI * (0.16 + t * 0.8)), 0.8);
+  let d = Math.max(r - prof, Math.abs(z - 0.005) - 0.66);
+  d = smin(d, Math.hypot(x, (y - 0.02) * 1.1, z + 0.76) - 0.165, 0.16);
+  const b = Math.max(0, Math.min(1, (-z - 0.84) / 0.24));
+  d = smin(d, Math.max(Math.hypot(x, y + 0.005) - 0.075 * (1 - b), Math.abs(z + 0.97) - 0.13), 0.06);
+  return d;
 }
 
-export class SwallowAndRibbon {
-  readonly position = new Vector3();
-  readonly forward = new Vector3(0, 0, -1);
-  readonly up = new Vector3(0, 1, 0);
-  readonly uBird = { value: new Vector3() };
+function buildBird(): BufferGeometry {
+  const body = meshFromSdf(bodySdf, [-0.4, -0.4, -1.2], [0.4, 0.4, 0.8], 0.035);
+  const pos: number[] = Array.from(body.attributes.position!.array);
+  const nor: number[] = Array.from(body.attributes.normal!.array);
+  const wing: number[] = new Array<number>(pos.length).fill(0);
+  const index: number[] = Array.from(body.index!.array);
+  body.dispose();
 
-  private readonly birdGeo: BufferGeometry;
-  private readonly birdMat: ShaderMaterial;
-  private readonly birdMesh: Mesh;
-
-  private readonly ribbonGeo: BufferGeometry;
-  private readonly ribbonMat: ShaderMaterial;
-  private readonly ribbonMesh: Mesh;
-  private readonly ribbonPos: Float32Array;
-  private readonly ribbonPosAttr: BufferAttribute;
-
-  private readonly p = new Vector3();
-  private readonly q = new Vector3();
-  private readonly center = new Vector3();
-  private readonly tmpUp = new Vector3();
-  private readonly side = new Vector3();
-  private readonly mat = new Matrix4();
-  private readonly quat = new Quaternion();
-
-  constructor(private readonly scene: Scene, shared: SharedUniforms) {
-    this.birdGeo = buildBirdGeometry();
-    this.birdMat = new ShaderMaterial({
-      uniforms: { ...shared, uFlap: { value: 0 } },
-      side: DoubleSide,
-      vertexShader: BIRD_VERT,
-      fragmentShader: BIRD_FRAG,
-    });
-    this.birdMesh = new Mesh(this.birdGeo, this.birdMat);
-    this.birdMesh.frustumCulled = false;
-    this.scene.add(this.birdMesh);
-
-    this.ribbonPos = new Float32Array(RIBBON_SEGMENTS * 6);
-    const ribT = new Float32Array(RIBBON_SEGMENTS * 2);
-    const idx: number[] = [];
-    for (let i = 0; i < RIBBON_SEGMENTS; i++) {
-      ribT[i * 2] = i / (RIBBON_SEGMENTS - 1);
-      ribT[i * 2 + 1] = i / (RIBBON_SEGMENTS - 1);
-      if (i < RIBBON_SEGMENTS - 1) {
-        idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+  const sheet = (nu: number, nv: number, part: number, fn: (u: number, v: number) => [number, number, number]): void => {
+    const base = pos.length / 3;
+    for (let i = 0; i <= nu; i++) {
+      for (let j = 0; j <= nv; j++) {
+        const u = i / nu;
+        const v = j / nv;
+        pos.push(...fn(u, v));
+        nor.push(0, 1, 0);
+        wing.push(u, v, part);
       }
     }
-    this.ribbonGeo = new BufferGeometry();
-    this.ribbonPosAttr = new BufferAttribute(this.ribbonPos, 3);
-    this.ribbonGeo.setAttribute('position', this.ribbonPosAttr);
-    this.ribbonGeo.setAttribute('t', new BufferAttribute(ribT, 1));
-    this.ribbonGeo.setIndex(idx);
-
-    this.ribbonMat = new ShaderMaterial({
-      side: DoubleSide,
-      transparent: true,
-      depthWrite: false,
-      blending: AdditiveBlending,
-      vertexShader: 'attribute float t; varying float vT; void main(){ vT = t; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: 'varying float vT; void main(){ gl_FragColor = vec4(mix(vec3(0.9, 0.22, 0.03), vec3(2.6, 1.25, 0.34), vT), pow(vT, 0.7)); }',
+    for (let i = 0; i < nu; i++) {
+      for (let j = 0; j < nv; j++) {
+        const a = base + i * (nv + 1) + j;
+        index.push(a, a + nv + 1, a + 1, a + 1, a + nv + 1, a + nv + 2);
+      }
+    }
+  };
+  for (const s of [-1, 1]) {
+    // Sayap sabit: tepi depan melengkung, ujung runcing menyapu ke belakang.
+    sheet(30, 7, 1, (u, v) => {
+      const lead = -0.42 - Math.sin(Math.min(1, u * 1.9) * Math.PI * 0.5) * 0.36 + Math.pow(u, 2.1) * 1.72;
+      const chord = (0.78 * Math.pow(1 - u, 0.62) + 0.05) * (1 - 0.12 * Math.sin(u * Math.PI));
+      const camber = Math.sin(v * Math.PI) * 0.055 * (1 - u) + 0.08;
+      return [s * (0.13 + u * 2.95), camber + Math.sin(u * Math.PI) * 0.14, lead + v * chord];
     });
-    this.ribbonMesh = new Mesh(this.ribbonGeo, this.ribbonMat);
-    this.ribbonMesh.frustumCulled = false;
-    this.scene.add(this.ribbonMesh);
+    // Ekor bercabang panjang.
+    sheet(16, 3, 2, (u, v) => {
+      const w = 0.17 * Math.pow(1 - u, 0.75) + 0.012;
+      return [s * (0.02 + Math.pow(u, 1.25) * 0.72 + (v - 0.35) * w), 0.02, 0.52 + u * 1.95];
+    });
+  }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
+  g.setAttribute('normal', new BufferAttribute(new Float32Array(nor), 3));
+  g.setAttribute('aWing', new BufferAttribute(new Float32Array(wing), 3));
+  g.setIndex(index);
+  return g;
+}
+
+/** Burung layang-layang dan pita cahaya yang mengikuti jejak terbang sebenarnya. */
+export class SwallowAndRibbon {
+  readonly uBird = { value: new Vector3() };
+  readonly trailMesh: Mesh;
+  private readonly geo = buildBird();
+  private readonly mat: ShaderMaterial;
+  private readonly mesh: Mesh;
+  private readonly trailGeo = new BufferGeometry();
+  private readonly trailMat: ShaderMaterial;
+  private readonly trail = new Float32Array(TRAIL * 6);
+  private readonly path: Vector3[] = Array.from({ length: TRAIL }, () => new Vector3());
+  private readonly side = new Vector3();
+  private readonly euler = new Euler(0, 0, 0, 'YXZ');
+  private readonly quat = new Quaternion();
+  private flapPhase = 0;
+  private flapPower = 1;
+  private hurt = 0;
+  private sinceTrail = 0;
+
+  constructor(private readonly scene: Scene, shared: SharedUniforms) {
+    this.mat = new ShaderMaterial({
+      uniforms: { ...shared, uFlap: { value: 0 }, uFold: { value: 0 }, uGuard: { value: 0 }, uHurt: { value: 0 } },
+      side: DoubleSide, vertexShader: VERT, fragmentShader: FRAG,
+    });
+    this.mesh = new Mesh(this.geo, this.mat);
+    this.mesh.frustumCulled = false;
+    this.mesh.scale.setScalar(0.92);
+
+    const t = new Float32Array(TRAIL * 2);
+    const idx: number[] = [];
+    for (let i = 0; i < TRAIL; i++) {
+      t[i * 2] = t[i * 2 + 1] = i / (TRAIL - 1);
+      if (i < TRAIL - 1) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+    }
+    this.trailGeo.setAttribute('position', new BufferAttribute(this.trail, 3));
+    this.trailGeo.setAttribute('t', new BufferAttribute(t, 1));
+    this.trailGeo.setIndex(idx);
+    this.trailMat = new ShaderMaterial({
+      side: DoubleSide, transparent: true, depthWrite: false, blending: AdditiveBlending, uniforms: { uPower: { value: 0 } },
+      vertexShader: 'attribute float t; varying float vT; void main(){ vT = t; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: `uniform float uPower; varying float vT;
+        void main(){ float a = pow(1.0 - vT, 1.6) * smoothstep(0.0, 0.05, vT); gl_FragColor = vec4(mix(vec3(2.2, 0.95, 0.20), vec3(1.0, 0.18, 0.02), vT) * uPower, a); }`,
+    });
+    this.trailMesh = new Mesh(this.trailGeo, this.trailMat);
+    this.trailMesh.frustumCulled = false;
+    scene.add(this.mesh, this.trailMesh);
   }
 
-  update(t: number, dragon: PadohaDragon): void {
-    const lead = 6.0 + t * 1.7;
-    const wrap = (lead % (Math.PI * 2)) + Math.PI * 2;
-    for (let i = 0; i < RIBBON_SEGMENTS; i++) {
-      const a = wrap - (1 - i / (RIBBON_SEGMENTS - 1)) * 7.6;
-      dragon.sampleBindLoop(a, this.p, this.center);
-      dragon.sampleBindLoop(a + 0.01, this.q, this.center);
-      const w = 0.05 + 0.4 * (i / RIBBON_SEGMENTS);
-      this.tmpUp.subVectors(this.p, this.center).normalize();
-      this.side.subVectors(this.q, this.p).normalize().cross(this.tmpUp).multiplyScalar(w);
-      const o = i * 6;
-      this.ribbonPos[o] = this.p.x - this.side.x;
-      this.ribbonPos[o + 1] = this.p.y - this.side.y;
-      this.ribbonPos[o + 2] = this.p.z - this.side.z;
-      this.ribbonPos[o + 3] = this.p.x + this.side.x;
-      this.ribbonPos[o + 4] = this.p.y + this.side.y;
-      this.ribbonPos[o + 5] = this.p.z + this.side.z;
+  setVisible(v: boolean): void {
+    this.mesh.visible = this.trailMesh.visible = v;
+  }
+
+  flashHurt(): void {
+    this.hurt = 1;
+  }
+
+  resetTrail(p: Vector3): void {
+    for (const q of this.path) q.copy(p);
+  }
+
+  /** Mengembalikan true saat kepakan turun dimulai, untuk bunyi sayap. */
+  update(s: Session, dt: number, position: Vector3): boolean {
+    const f = s.flight;
+    this.uBird.value.copy(position);
+    this.mesh.position.copy(position);
+    this.euler.set(f.pitch, -f.yaw, -f.roll);
+    this.quat.setFromEuler(this.euler);
+    this.mesh.quaternion.slerp(this.quat, 1 - Math.exp(-22 * dt));
+
+    const effort = f.dashing ? 0 : f.boosting ? 1 : f.pitch > 0.12 ? 0.85 : f.pitch < -0.15 ? 0.06 : 0.42;
+    this.flapPower += (effort - this.flapPower) * (1 - Math.exp(-5 * dt));
+    const before = this.flapPhase;
+    this.flapPhase += dt * (7 + this.flapPower * 13);
+    const u = this.mat.uniforms;
+    u.uFlap!.value = Math.sin(this.flapPhase) * (0.1 + this.flapPower * 0.95) + 0.12;
+    u.uFold!.value += ((f.dashing ? 1 : f.pitch < -0.5 ? 0.55 : 0) - u.uFold!.value) * (1 - Math.exp(-12 * dt));
+    u.uGuard!.value += ((f.guarding ? 1.6 : 0) - u.uGuard!.value) * (1 - Math.exp(-18 * dt));
+    this.hurt = Math.max(0, this.hurt - dt * 2.2);
+    u.uHurt!.value = this.hurt * (0.5 + 0.5 * Math.sin(s.time * 40));
+
+    // Pita: jejak nyata, lebih terang saat boost dan melilit.
+    this.sinceTrail += dt;
+    if (this.sinceTrail > 1 / 50) {
+      this.sinceTrail = 0;
+      const last = this.path.pop()!;
+      this.path.unshift(last.copy(position).addScaledVector(f.forward, -0.9));
     }
-    this.ribbonPosAttr.needsUpdate = true;
-
-    dragon.sampleBindLoop(wrap + 0.08, this.p, this.center);
-    dragon.sampleBindLoop(wrap + 0.14, this.q, this.center);
-    this.up.subVectors(this.p, this.center).normalize();
-    this.forward.subVectors(this.q, this.p).normalize();
-
-    this.position.copy(this.p);
-    this.birdMesh.position.copy(this.p);
-    this.mat.lookAt(this.p, this.q, this.up);
-    this.quat.setFromRotationMatrix(this.mat);
-    this.birdMesh.quaternion.copy(this.quat);
-    this.birdMesh.scale.setScalar(1.45);
-    this.uBird.value.copy(this.p);
-    this.birdMat.uniforms.uFlap!.value = Math.sin(t * 14) * 0.8;
+    const winding = s.active ? s.active.progress : 0;
+    const power = f.orbiting ? 1.25 + winding : f.boosting || f.dashing ? 0.8 : 0.35;
+    this.trailMat.uniforms.uPower!.value += (power - this.trailMat.uniforms.uPower!.value) * (1 - Math.exp(-6 * dt));
+    for (let i = 0; i < TRAIL; i++) {
+      const a = this.path[i]!;
+      const b = this.path[Math.min(TRAIL - 1, i + 1)]!;
+      this.side.subVectors(b, a).cross(s.active && f.orbiting ? s.active.axis : UP);
+      if (this.side.lengthSq() < 1e-6) this.side.set(1, 0, 0);
+      const w = (f.orbiting ? 0.17 : 0.055) * (1 - (i / TRAIL) * 0.6);
+      this.side.normalize().multiplyScalar(w);
+      const o = i * 6;
+      this.trail[o] = a.x - this.side.x;
+      this.trail[o + 1] = a.y - this.side.y;
+      this.trail[o + 2] = a.z - this.side.z;
+      this.trail[o + 3] = a.x + this.side.x;
+      this.trail[o + 4] = a.y + this.side.y;
+      this.trail[o + 5] = a.z + this.side.z;
+    }
+    this.trailGeo.attributes.position!.needsUpdate = true;
+    return this.flapPower > 0.3 && Math.floor(before / (Math.PI * 2)) !== Math.floor(this.flapPhase / (Math.PI * 2));
   }
 
   dispose(): void {
-    this.scene.remove(this.birdMesh);
-    this.scene.remove(this.ribbonMesh);
-    this.birdGeo.dispose();
-    this.birdMat.dispose();
-    this.ribbonGeo.dispose();
-    this.ribbonMat.dispose();
+    this.scene.remove(this.mesh, this.trailMesh);
+    this.geo.dispose();
+    this.mat.dispose();
+    this.trailGeo.dispose();
+    this.trailMat.dispose();
   }
 }
+
+const UP = new Vector3(0, 1, 0);

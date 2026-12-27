@@ -13,14 +13,19 @@ const CALDERA_FRAG = /* glsl */ `
 ${ATMOSPHERE_GLSL}
 varying vec3 vW, vN;
 void main() {
+  if (uClip > 0.5 && vW.y < 0.0) discard;
   vec3 n = normalize(vN);
-  float r = fbm(vW.xz * 0.06 + vW.y * 0.05);
-  n = normalize(n + (vec3(noise(vW.yz * 0.25), 0.5, noise(vW.xy * 0.25)) - 0.5) * 0.7);
-  vec3 rock = mix(vec3(0.05, 0.045, 0.05), vec3(0.11, 0.085, 0.075), r);
-  vec3 grass = vec3(0.035, 0.06, 0.04);
-  vec3 al = mix(rock, grass, smoothstep(0.62, 0.85, n.y) * smoothstep(160.0, 60.0, vW.y));
+  float dist = distance(cameraPosition, vW);
+  float r = fbm(vW.xz * 0.05 + vW.y * 0.03);
+  float layer = fbm(vec2(vW.y * 0.32 + r * 3.0, (vW.x + vW.z) * 0.012));
+  float g0 = fbm(vW.xz * 0.16 + vW.y * 0.11), gx = fbm(vW.xz * 0.16 + vW.y * 0.11 + vec2(0.12, 0.0)), gz = fbm(vW.xz * 0.16 + vW.y * 0.11 + vec2(0.0, 0.12));
+  n = normalize(n + vec3(g0 - gx, 0.0, g0 - gz) * 5.5 + vec3(0.0, (layer - 0.5) * 0.5, 0.0) * (1.0 - n.y));
+  vec3 rock = mix(vec3(0.045, 0.040, 0.044), vec3(0.150, 0.110, 0.088), layer) * (0.7 + 0.6 * r);
+  vec3 grass = mix(vec3(0.028, 0.050, 0.026), vec3(0.075, 0.080, 0.034), r);
+  vec3 al = mix(rock, grass, smoothstep(0.66, 0.84, n.y + (r - 0.5) * 0.25) * smoothstep(170.0, 40.0, vW.y));
+  al = mix(al, vec3(0.03, 0.028, 0.028), smoothstep(5.0, 0.5, vW.y));
   float d = max(dot(n, uSunDir), 0.0);
-  vec3 c = al * (vec3(0.35, 0.42, 0.6) * (0.4 + 0.6 * n.y) + vec3(3.4, 1.5, 0.65) * d);
+  vec3 c = al * (vec3(0.30, 0.38, 0.58) * (0.35 + 0.65 * n.y) + vec3(4.6, 2.0, 0.85) * d + vec3(1.0, 1.1, 1.5) * uFlash);
   gl_FragColor = vec4(applyFog(c, vW, cameraPosition), 1.0);
 }`;
 
@@ -121,11 +126,7 @@ export class CalderaRing {
   private buildMaterial(octaves: number): ShaderMaterial {
     return new ShaderMaterial({
       defines: { FBM_OCTAVES: octaves },
-      uniforms: {
-        uTime: this.shared.uTime,
-        uSunDir: this.shared.uSunDir,
-        uStorm: this.shared.uStorm,
-      },
+      uniforms: { ...this.shared },
       vertexShader: CALDERA_VERT,
       fragmentShader: CALDERA_FRAG,
     });

@@ -1,34 +1,39 @@
 import { PerspectiveCamera, Vector3 } from 'three';
+import { Session } from '../game/session';
 import { waveHeight } from '../game/waves';
-import { SwallowAndRibbon } from './bird';
 
-export type CameraMode = 'proof' | 'title' | 'to-play' | 'play' | 'to-title';
+export type CameraMode = 'title' | 'to-play' | 'play' | 'to-title';
 
-const quinticEase = (t: number): number => {
+const ease = (t: number): number => {
   const x = Math.max(0, Math.min(1, t));
   return x * x * x * (x * (x * 6 - 15) + 10);
 };
 
+/** Kamera judul, transisi tanpa potongan, dan kamera pengejar berpegas. */
 export class CameraRig {
   readonly camera: PerspectiveCamera;
   private mode: CameraMode;
-  private transitionT = 0;
-  private transitionDuration = 1.5;
-  private reducedMotion = false;
-
+  private t = 0;
+  private duration = 2.4;
+  private reduced = false;
+  private baseFov: number;
+  private kick = 0;
+  private roll = 0;
+  private readonly pos = new Vector3();
+  private readonly look = new Vector3();
+  private readonly fromPos = new Vector3();
+  private readonly fromLook = new Vector3();
   private readonly titlePos = new Vector3();
   private readonly titleLook = new Vector3();
   private readonly playPos = new Vector3();
   private readonly playLook = new Vector3();
-  private readonly currentPos = new Vector3();
-  private readonly currentLook = new Vector3();
-  private readonly fromPos = new Vector3();
-  private readonly fromLook = new Vector3();
-  private readonly worldUp = new Vector3(0, 1, 0);
+  private readonly tmp = new Vector3();
+  private readonly out = new Vector3();
 
-  constructor(initialMode: CameraMode, fov = 52) {
-    this.camera = new PerspectiveCamera(fov, 1, 0.5, 3000);
-    this.mode = initialMode;
+  constructor(mode: CameraMode, fov: number) {
+    this.camera = new PerspectiveCamera(fov, 1, 0.4, 3000);
+    this.baseFov = fov;
+    this.mode = mode;
   }
 
   get currentMode(): CameraMode {
@@ -36,9 +41,7 @@ export class CameraRig {
   }
 
   setFov(fov: number): void {
-    if (Math.abs(this.camera.fov - fov) < 0.01) return;
-    this.camera.fov = fov;
-    this.camera.updateProjectionMatrix();
+    this.baseFov = fov;
   }
 
   setAspect(aspect: number): void {
@@ -47,90 +50,95 @@ export class CameraRig {
   }
 
   setReducedMotion(reduced: boolean): void {
-    this.reducedMotion = reduced;
+    this.reduced = reduced;
   }
 
   startPlay(): void {
-    if (this.mode === 'play' || this.mode === 'to-play') return;
-    this.fromPos.copy(this.currentPos);
-    this.fromLook.copy(this.currentLook);
-    this.transitionDuration = this.reducedMotion ? 0.35 : 1.55;
-    this.transitionT = 0;
-    this.mode = 'to-play';
+    this.begin('to-play', 2.4);
   }
 
   returnToTitle(): void {
-    if (this.mode === 'title' || this.mode === 'to-title' || this.mode === 'proof') return;
-    this.fromPos.copy(this.currentPos);
-    this.fromLook.copy(this.currentLook);
-    this.transitionDuration = this.reducedMotion ? 0.35 : 1.35;
-    this.transitionT = 0;
-    this.mode = 'to-title';
+    if (this.mode === 'title' || this.mode === 'to-title') return;
+    this.begin('to-title', 2.0);
   }
 
-  step(dt: number): void {
-    if (this.mode === 'to-play') {
-      this.transitionT += dt / this.transitionDuration;
-      if (this.transitionT >= 1) {
-        this.transitionT = 1;
-        this.mode = 'play';
-      }
-    } else if (this.mode === 'to-title') {
-      this.transitionT += dt / this.transitionDuration;
-      if (this.transitionT >= 1) {
-        this.transitionT = 1;
-        this.mode = 'title';
-      }
+  update(dt: number, s: Session, birdPos: Vector3, time: number, shake: number): void {
+    const f = s.flight;
+    const drift = this.reduced ? 0 : 1;
+    this.titlePos.set(-20 + Math.sin(time * 0.16) * 3 * drift, 5.2 + Math.sin(time * 0.23) * 0.7 * drift, 8);
+    this.titlePos.y += waveHeight(this.titlePos.x, this.titlePos.z, time, s.storm) * 0.35;
+    this.titleLook.set(-19 + Math.sin(time * 0.11) * 1.5 * drift, 16, -52);
+
+    // Pengejar: tertinggal saat cepat, melihat ke depan burung; saat melilit melihat ke titik ikat.
+    const orbit = f.orbiting && s.active ? 1 : 0;
+    const back = 8.6 + (f.speed - 26) * 0.055 + (f.dashing ? 3 : 0) + orbit * 6;
+    this.tmp.copy(birdPos).addScaledVector(f.forward, -back);
+    this.tmp.y += 2.5 - f.forward.y * 1.6 + orbit * 2.5;
+    if (orbit && s.active) {
+      this.out.subVectors(birdPos, s.active.center).normalize();
+      this.tmp.addScaledVector(this.out, 7);
     }
-  }
+    const water = waveHeight(this.tmp.x, this.tmp.z, time, s.storm);
+    this.tmp.y = Math.max(this.tmp.y, water + 1.5);
+    const follow = this.mode === 'play' ? 1 - Math.exp(-(orbit ? 6 : 9.5) * dt) : 1;
+    this.avoidDragon(s, this.tmp);
+    this.playPos.lerp(this.tmp, follow);
+    this.avoidDragon(s, this.playPos);
+    this.tmp.copy(birdPos).addScaledVector(f.forward, 16);
+    this.tmp.y += 1.2;
+    if (orbit && s.active) this.tmp.lerp(s.active.center, 0.7);
+    this.playLook.lerp(this.tmp, this.mode === 'play' ? 1 - Math.exp(-(orbit ? 7 : 12) * dt) : 1);
+    if (this.playPos.y < water + 1.2) this.playPos.y = water + 1.2;
 
-  update(t: number, bird: SwallowAndRibbon, storm = 1): void {
-    if (this.mode === 'proof') {
-      this.currentPos.set(-9 + Math.sin(t * 0.1) * 3, 6.5 + waveHeight(-9, 12, t, storm) * 0.4, 12);
-      this.currentLook.set(-7, 14.5, -50);
-      this.camera.position.copy(this.currentPos);
-      this.camera.lookAt(this.currentLook);
-      return;
-    }
-
-    // Bingkai judul: naga dan burung berada di tengah-kanan agar sisi kiri bersih untuk tipografi menu.
-    const drift = this.reducedMotion ? 0 : 1;
-    const tx = -16.5 + Math.sin(t * 0.22) * 2.4 * drift;
-    const tz = 15.5 + Math.cos(t * 0.17) * 1.6 * drift;
-    const ty = 7.4 + Math.sin(t * 0.31) * 0.55 * drift + waveHeight(tx, tz, t, storm) * 0.28;
-    this.titlePos.set(tx, ty, tz);
-    this.titleLook.set(-14.5 + Math.sin(t * 0.14) * 0.8 * drift, 13.8 + Math.cos(t * 0.19) * 0.4 * drift, -52);
-
-    // Kamera bermain: turun mulus di belakang burung layang-layang yang sedang melilit naga.
-    this.playPos
-      .copy(bird.position)
-      .addScaledVector(bird.forward, -10.5)
-      .addScaledVector(bird.up, 3.0)
-      .addScaledVector(this.worldUp, 1.4);
-    if (this.playPos.y < 3.2) this.playPos.y = 3.2;
-
-    this.playLook
-      .copy(bird.position)
-      .addScaledVector(bird.forward, 11.0)
-      .addScaledVector(this.worldUp, 0.4);
-
-    if (this.mode === 'title') {
-      this.currentPos.copy(this.titlePos);
-      this.currentLook.copy(this.titleLook);
-    } else if (this.mode === 'play') {
-      this.currentPos.copy(this.playPos);
-      this.currentLook.copy(this.playLook);
-    } else if (this.mode === 'to-play') {
-      const k = quinticEase(this.transitionT);
-      this.currentPos.lerpVectors(this.fromPos, this.playPos, k);
-      this.currentLook.lerpVectors(this.fromLook, this.playLook, k);
+    if (this.mode === 'to-play' || this.mode === 'to-title') {
+      this.t = Math.min(1, this.t + dt / this.duration);
+      const k = ease(this.t);
+      const play = this.mode === 'to-play';
+      this.pos.lerpVectors(this.fromPos, play ? this.playPos : this.titlePos, k);
+      this.look.lerpVectors(this.fromLook, play ? this.playLook : this.titleLook, k);
+      if (this.t >= 1) this.mode = play ? 'play' : 'title';
     } else {
-      const k = quinticEase(this.transitionT);
-      this.currentPos.lerpVectors(this.fromPos, this.titlePos, k);
-      this.currentLook.lerpVectors(this.fromLook, this.titleLook, k);
+      this.pos.copy(this.mode === 'play' ? this.playPos : this.titlePos);
+      this.look.copy(this.mode === 'play' ? this.playLook : this.titleLook);
     }
 
-    this.camera.position.copy(this.currentPos);
-    this.camera.lookAt(this.currentLook);
+    const playing = this.mode === 'play';
+    const wantKick = playing && !this.reduced ? (f.dashing ? 16 : f.boosting && !f.orbiting ? 10 : 0) : 0;
+    this.kick += (wantKick - this.kick) * (1 - Math.exp(-(wantKick > this.kick ? 9 : 3.5) * dt));
+    const fov = this.baseFov + this.kick + (playing ? 4 : 0);
+    if (Math.abs(fov - this.camera.fov) > 0.01) {
+      this.camera.fov = fov;
+      this.camera.updateProjectionMatrix();
+    }
+    const amount = this.reduced ? 0 : shake * shake;
+    this.camera.position.copy(this.pos);
+    this.camera.position.x += Math.sin(time * 61) * amount * 0.6;
+    this.camera.position.y += Math.sin(time * 73 + 1) * amount * 0.6;
+    this.roll += ((playing && !this.reduced ? -f.roll * 0.3 : 0) - this.roll) * (1 - Math.exp(-5 * dt));
+    this.camera.up.set(0, 1, 0);
+    this.camera.lookAt(this.look);
+    this.camera.rotateZ(this.roll + Math.sin(time * 47) * amount * 0.03);
+  }
+
+  /** Kamera tidak pernah masuk ke badan atau kepala naga. */
+  private avoidDragon(s: Session, p: Vector3): void {
+    const pts = s.dragon.points;
+    for (let i = 0; i < pts.length; i += 2) {
+      const min = i < 8 ? 9.5 : 6.6;
+      this.out.subVectors(p, pts[i]!);
+      const d = this.out.length();
+      if (d < min && d > 1e-3) p.addScaledVector(this.out, (min - d) / d);
+    }
+    this.out.copy(pts[0]!).addScaledVector(s.dragon.look, 6).sub(p).negate();
+    const d = this.out.length();
+    if (d < 8 && d > 1e-3) p.addScaledVector(this.out, (8 - d) / d);
+  }
+
+  private begin(mode: CameraMode, duration: number): void {
+    this.fromPos.copy(this.pos);
+    this.fromLook.copy(this.look);
+    this.duration = this.reduced ? 0.5 : duration;
+    this.t = 0;
+    this.mode = mode;
   }
 }
