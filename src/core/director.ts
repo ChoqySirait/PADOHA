@@ -211,8 +211,8 @@ export class Director {
 
     this.markerCam.copy(target).applyMatrix4(cam.matrixWorldInverse);
     const behind = this.markerCam.z >= 0;
-    let sx = w * 0.5;
-    let sy = h * 0.5;
+    let sx: number;
+    let sy: number;
     if (behind) {
       const rx = this.markerCam.x;
       const ry = -this.markerCam.y;

@@ -15,7 +15,7 @@ export const DRAGON = {
   segments: 128, spacing: 1.55,
   ringX: 0, ringZ: -150, ringRadius: 95, archLength: 62, archHeight: 13.5, archOffset: -2.5,
   neck: 34, swimSpeed: 9, boundSlow: 1.4, holdSpeed: 0.8,
-  swimMin: 4.5, riseTime: 1.9, aimTime: 1.0, shotGap: 0.6, holdTime: 3.2, sinkTime: 1.7, stunTime: 4.2,
+  swimMin: 3, riseTime: 1.9, aimTime: 1.0, shotGap: 0.6, holdTime: 3.2, sinkTime: 1.7, stunTime: 4.2,
 } as const;
 
 export const FIREBALL = { pool: 12, speed: 40, homing: 0.55, radius: 1.7, life: 7, returnSpeed: 85 } as const;
@@ -52,5 +52,5 @@ export const ATTACKS = {
 /** Leher, lengkung pertama, dan lengkung kedua: semuanya di atas air saat leher terangkat. */
 export const KNOT_SEGMENTS = [17, 61, 108] as const;
 /** Lilitan yang dibutuhkan ikatan pertama, kedua, dan ketiga. */
-export const KNOT_TURNS = [1, 2, 3] as const;
+export const KNOT_TURNS = [2, 3, 4] as const;
 export const MAX_FEATHERS = 5;

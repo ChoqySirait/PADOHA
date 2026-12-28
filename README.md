@@ -12,8 +12,9 @@ Game aksi terbang 3D di browser. Kamu adalah burung layang-layang cahaya yang ha
 | Boost dan melilit | Tahan klik kiri atau Shift | RT | Tahan di kanan bawah |
 | Lesat | Spasi | A | Ketuk dua kali di kanan bawah |
 | Kibas Sayap | Klik kanan atau E | X | Ketuk di kanan atas |
+| Jeda | Esc | Start | Tombol Jeda di pojok |
 
-Dekati cincin cahaya di tubuh naga, tahan boost, dan lilit sampai terikat. Pantulkan bola apinya untuk membuatnya oleng.
+Dekati cincin cahaya di tubuh naga, tahan boost, dan lilit sampai terikat (2, 3, lalu 4 lilitan). Pantulkan bola apinya untuk membuatnya oleng, naik saat gelombang gempa atau sapuan ekor, dan tahan boost untuk lolos dari pusaran.
 
 ## Menjalankan
 

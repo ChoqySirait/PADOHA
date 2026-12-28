@@ -171,7 +171,7 @@ export class Session {
     for (const other of this.knots) if (!other.bound) other.tracker.turns = KNOT_TURNS[Math.min(n, KNOT_TURNS.length - 1)]!;
     this.dragon.bound = n;
     this.stormGoal = 1.35 + n * 0.2;
-    this.feathers = Math.min(MAX_FEATHERS, this.feathers + 1);
+    if (n === 2) this.feathers = Math.min(MAX_FEATHERS, this.feathers + 1);
     this.events.bound(n, k.center);
     if (n === this.knots.length) {
       this.fireballs.clear();

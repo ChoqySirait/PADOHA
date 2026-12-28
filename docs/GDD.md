@@ -35,13 +35,13 @@ Burung selalu maju sendiri. Pilihan "balik sumbu Y" wajib ada. Kendali harus bis
 
 **Angin (energi 0-100):** boost memakai 22/s; pulih 10/s; saat meluncur kurang dari 1,5 m di atas ombak pulih 30/s dan muncul jejak cipratan.
 
-**Nyawa:** 5 helai bulu; kena serangan = -1 dan kebal 1,2 s; satu bulu pulih setiap ikatan berhasil. Habis = ulang dari awal babak, tanpa layar hukuman, kembali bermain dalam 2 detik.
+**Nyawa:** 5 helai bulu; kena serangan = -1 dan kebal 1,2 s; satu bulu pulih hanya saat ikatan kedua berhasil. Habis = ulang dari awal babak, tanpa layar hukuman, kembali bermain dalam 2 detik.
 
-**Kibas Sayap:** jendela 0,25 s, jeda 0,6 s. Kena tepat: bola api berbalik dan naga oleng 3 s.
+**Kibas Sayap:** jendela 0,32 s, jeda 0,6 s. Kena tepat: bola api berbalik dan naga oleng 4,2 s.
 
-**Naga:** 128 ruas, jarak 1,55 m, jari-jari terbesar sekitar 4,3 m. Badan meluncur di lintasan melengkung keluar-masuk air, leher terangkat saat menyerang.
+**Naga:** 128 ruas, jarak 1,55 m, jari-jari terbesar sekitar 4,3 m, jeda berenang minimal 3 s (`swimMin`). Badan meluncur di lintasan melengkung keluar-masuk air, leher terangkat saat menyerang.
 
-**Ikatan:** tiga titik di leher, lengkung pertama, dan lengkung kedua. Boleh berurutan apa saja. Ikatan pertama butuh 1 lilitan, kedua 2, ketiga 3. Selama dililit, laju naga tertahan. Di luar zona atau saat menyelam, progres luruh.
+**Ikatan:** tiga titik di leher, lengkung pertama, dan lengkung kedua. Boleh berurutan apa saja. Ikatan pertama butuh 2 lilitan, kedua 3, ketiga 4 (`KNOT_TURNS = [2, 3, 4]`). Selama dililit, laju naga tertahan. Di luar zona atau saat menyelam, progres luruh.
 
 **Bantuan orbit (penting):** pada jarak 9 m dan laju 26 m/s, burung butuh belok sekitar 165°/s, melebihi batas normal 110°/s. Jadi saat berada di zona ikat dan menahan boost: laju dibatasi 30 m/s, batas belok naik ke 240°/s, dan jarak ditarik lembut ke r + 5 m. Pemain tetap merasa mengendalikan, dan melepas boost langsung membebaskan burung.
 
@@ -49,11 +49,11 @@ Burung selalu maju sendiri. Pilihan "balik sumbu Y" wajib ada. Kendali harus bis
 | Serangan | Tanda (minimal 0,8 s) | Cara mengatasi |
 |---|---|---|
 | Bola api | leher menarik ke belakang, mulut menyala | pantulkan atau menghindar |
-| Sapuan ekor | air menggembung mengikuti jalur ekor | naik atau Lesat |
-| Gelombang gempa | tubuh menghantam air, cincin ombak melebar | terbang di atasnya |
-| Pusaran (Babak 3) | air berputar, burung tertarik | boost keluar, atau pakai putarannya untuk melilit |
+| Sapuan ekor | air bergolak di sekitar pangkal ekor (1,2 s) saat jarak < 55 m | naik atau Lesat |
+| Gelombang gempa | kepala terangkat lalu menghantam air (`slam`, 0,9 s tanda, 0,5 s jatuh) | terbang di atas 6 m |
+| Pusaran (setelah 2 ikatan) | kabut dan percikan berputar 70 m di depan pemain (1 s tanda, 6 s aktif) | tahan boost untuk lolos |
 
-Tidak boleh ada dua serangan yang tidak bisa dihindari bersamaan. Saat oleng, naga nyaris diam: itu waktu terbaik melilit.
+Urutan serangan tetap dan berulang (satu serangan aktif di satu waktu): 0 ikatan = api, api, gempa; 1 ikatan = api, sapuan, gempa; 2 ikatan = api, pusaran, sapuan, gempa. Saat oleng, naga nyaris diam: itu waktu terbaik melilit.
 
 ## 7. Alur (8-10 menit)
 1. **Turun (90 s).** Senja, danau tenang. Pemain belajar terbang, meluncur di atas air, dan boost dengan mengikuti 5 cahaya. Belum ada musuh. Di bawah air sesekali lewat bayangan yang terlalu besar.
@@ -104,10 +104,11 @@ Multiplayer, papan skor daring, akun, senjata, toko, peningkatan karakter, level
 ## 15. Status
 | Sudah ada | Belum ada |
 |---|---|
-| Terbang, boost, Lesat, Kibas Sayap, Angin, batas arena | Sapuan ekor, gelombang gempa, pusaran |
-| Naga hidup: berenang, mengintai, membidik, menembak, oleng, terikat | Empat babak dengan suasana berbeda |
-| Tiga ikatan, menang, kalah, main lagi | Titik simpan, tingkat Santai |
-| Pantulan air, buih, riak, percikan, kabut, abu, bara, api, asap, kilat | Hujan, retakan magma, pulau yang naik |
-| Angin, ombak, raungan, api, guntur, gong, gendang bertingkat | Suling, tombol sentuh yang terlihat, rilis 1.0 |
+| Terbang, boost, Lesat, Kibas Sayap, Angin, batas arena | Empat babak dengan suasana berbeda |
+| Naga hidup: berenang, mengintai, membidik, menembak, menghantam, oleng, terikat | Titik simpan, tingkat Santai |
+| Tiga ikatan (2, 3, 4 lilitan), penunjuk arah, menu Jeda, menang, kalah, main lagi | Hujan, retakan magma, pulau yang naik |
+| Serangan bola api, gelombang gempa, sapuan ekor, dan pusaran | Suling, tombol sentuh yang terlihat, rilis 1.0 |
+| Pantulan air, buih, riak, percikan, kabut, abu, bara, api, asap, kilat | |
+| Angin, ombak, raungan, api, sapuan, guntur, gong, gendang bertingkat | |
 
 Semua angka rasa main ada di `src/config/tuning.ts`. Angka itu lebih baru daripada bagian 5 kalau keduanya berbeda.
