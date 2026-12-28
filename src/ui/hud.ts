@@ -21,6 +21,9 @@ export class Hud {
   private readonly hint: HTMLElement;
   private readonly banner: HTMLElement;
   private readonly vignette: HTMLElement;
+  private readonly marker: HTMLElement;
+  private readonly markerArrow: HTMLElement;
+  private readonly markerDist: HTMLElement;
   private readonly end: HTMLElement;
   private readonly endTitle: HTMLElement;
   private readonly endStats: HTMLElement;
@@ -29,6 +32,7 @@ export class Hud {
   private hintText = '';
   private bannerUntil = 0;
   private hurt = 0;
+  private lastDist = -1;
   private boosted = false;
   private guarded = false;
   private seenKnot = 0;
@@ -49,6 +53,10 @@ export class Hud {
     const right = el('hud-knots', this.element);
     for (let i = 0; i < knotCount; i++) this.knots.push(el('hud-knot', right, 'span'));
     this.banner = el('hud-banner', this.element);
+    this.marker = el('hud-marker', this.element);
+    this.markerArrow = el('hud-marker-arrow', this.marker, 'span');
+    el('hud-marker-diamond', this.marker, 'span');
+    this.markerDist = el('hud-marker-dist', this.marker, 'span');
     this.hint = el('hud-hint', this.element);
     this.hint.setAttribute('role', 'status');
     this.end = el('hud-end', this.element);
@@ -67,9 +75,25 @@ export class Hud {
   show(on: boolean): void {
     this.element.classList.toggle('is-active', on);
     this.end.classList.remove('is-active');
+    if (!on) this.marker.classList.remove('is-active');
     this.boosted = this.guarded = false;
     this.seenKnot = 0;
     this.bannerUntil = 0;
+    this.lastDist = -1;
+  }
+
+  setMarker(visible: boolean, x: number, y: number, dist: number, isKnot: boolean, offscreen: boolean, angle: number): void {
+    this.marker.classList.toggle('is-active', visible);
+    if (!visible) return;
+    this.marker.classList.toggle('is-knot', isKnot);
+    this.marker.classList.toggle('is-offscreen', offscreen);
+    this.marker.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`;
+    if (offscreen) this.markerArrow.style.transform = `rotate(${angle.toFixed(3)}rad)`;
+    const rounded = Math.max(0, Math.round(dist));
+    if (rounded !== this.lastDist) {
+      this.lastDist = rounded;
+      this.markerDist.textContent = `${rounded} m`;
+    }
   }
 
   hurtFlash(): void {

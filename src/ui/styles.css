@@ -917,3 +917,76 @@ canvas#c {
   color: var(--c-night);
   outline: none;
 }
+
+.hud-marker {
+  position: fixed;
+  top: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+  margin-left: -1.5rem;
+  margin-top: -0.75rem;
+  width: 3rem;
+  opacity: 0;
+  pointer-events: none;
+  color: rgba(237, 227, 208, 0.62);
+  transition: opacity 180ms ease;
+  will-change: transform;
+}
+
+.hud-marker.is-active {
+  opacity: 1;
+}
+
+.hud-marker.is-knot {
+  color: var(--c-gold);
+}
+
+.hud-marker-diamond {
+  width: 0.62rem;
+  height: 0.62rem;
+  border: 1.5px solid currentColor;
+  background: rgba(10, 13, 20, 0.55);
+  transform: rotate(45deg);
+}
+
+.hud-marker.is-knot .hud-marker-diamond {
+  box-shadow: 0 0 8px rgba(242, 165, 65, 0.45);
+}
+
+.hud-marker-arrow {
+  position: absolute;
+  top: -0.22rem;
+  left: 50%;
+  width: 1.5rem;
+  height: 1.1rem;
+  margin-left: -0.75rem;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.hud-marker-arrow::after {
+  content: '';
+  position: absolute;
+  right: -0.2rem;
+  top: 50%;
+  width: 0.48rem;
+  height: 0.48rem;
+  border-top: 1.5px solid currentColor;
+  border-right: 1.5px solid currentColor;
+  transform: translateY(-50%) rotate(45deg);
+}
+
+.hud-marker.is-offscreen .hud-marker-arrow {
+  opacity: 1;
+}
+
+.hud-marker-dist {
+  font-size: calc(0.78rem * var(--ui-scale));
+  letter-spacing: 0.04em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  text-shadow: 0 1px 8px rgba(10, 13, 20, 0.95);
+}

@@ -23,6 +23,8 @@ export class Director {
   private nextBolt = 9;
   private thunderIn = 0;
   private readonly rel = new Vector3();
+  private readonly markerCam = new Vector3();
+  private readonly markerNdc = new Vector3();
 
   constructor(canvas: HTMLCanvasElement, private readonly store: SettingsStore, seed: number, private readonly autopilot: boolean) {
     this.rnd = createRng(seed);
@@ -136,7 +138,12 @@ export class Director {
     const s = this.session;
     this.lightning(dt);
     this.engine.render(alpha, dt);
-    if (s.phase !== 'idle') this.hud.update(s, dt);
+    if (s.phase !== 'idle') {
+      this.hud.update(s, dt);
+      this.updateMarker();
+    } else {
+      this.hud.setMarker(false, 0, 0, 0, false, false, 0);
+    }
     if (!this.audio) return;
     const f = s.flight;
     const playing = s.phase === 'playing' || s.phase === 'won';
@@ -149,6 +156,62 @@ export class Director {
       dragonNear: playing ? 1 / (1 + near * 0.05) : 0.35, dragonSpeed: s.dragon.speed,
     });
     this.audio.winding(s.active?.progress ?? 0);
+  }
+
+  private updateMarker(): void {
+    const s = this.session;
+    if (s.phase !== 'playing') {
+      this.hud.setMarker(false, 0, 0, 0, false, false, 0);
+      return;
+    }
+    const cam = this.engine.cameraRig.camera;
+    const target = s.active ? s.active.center : s.dragon.points[0]!;
+    const isKnot = s.active !== null;
+    const dist = target.distanceTo(s.flight.position);
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    const pad = 48;
+
+    this.markerCam.copy(target).applyMatrix4(cam.matrixWorldInverse);
+    const behind = this.markerCam.z >= 0;
+    let sx = w * 0.5;
+    let sy = h * 0.5;
+    if (behind) {
+      const rx = this.markerCam.x;
+      const ry = -this.markerCam.y;
+      sx = w * 0.5 + rx * w;
+      sy = h * 0.5 + ry * h;
+      if (Math.abs(rx) < 1e-3 && Math.abs(ry) < 1e-3) sy = h;
+    } else {
+      this.markerNdc.copy(this.markerCam).applyMatrix4(cam.projectionMatrix);
+      sx = (this.markerNdc.x * 0.5 + 0.5) * w;
+      sy = (-this.markerNdc.y * 0.5 + 0.5) * h;
+    }
+
+    const offscreen = behind || sx < pad || sx > w - pad || sy < pad || sy > h - pad;
+    let angle = 0;
+    if (offscreen) {
+      const cx = w * 0.5;
+      const cy = h * 0.5;
+      let dx = sx - cx;
+      let dy = sy - cy;
+      if (Math.hypot(dx, dy) < 1e-3) {
+        dx = 0;
+        dy = 1;
+      }
+      const maxX = Math.max(1, cx - pad);
+      const maxY = Math.max(1, cy - pad);
+      const tx = Math.abs(dx) > 1e-4 ? maxX / Math.abs(dx) : Infinity;
+      const ty = Math.abs(dy) > 1e-4 ? maxY / Math.abs(dy) : Infinity;
+      const scale = Math.min(tx, ty);
+      sx = cx + dx * scale;
+      sy = cy + dy * scale;
+      angle = Math.atan2(dy, dx);
+    } else {
+      sy = Math.max(pad, sy - 24);
+    }
+    const hide = !offscreen && (s.flight.orbiting || dist < 25);
+    this.hud.setMarker(!hide, sx, sy, dist, isKnot, offscreen, angle);
   }
 
   private lightning(dt: number): void {
