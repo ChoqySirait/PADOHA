@@ -30,6 +30,9 @@ export class Hud {
   private readonly again: HTMLButtonElement;
   private copy: HudCopy;
   private hintText = '';
+  private attackHintText = '';
+  private attackHintUntil = 0;
+  private readonly seenAttacks = new Set<string>();
   private bannerUntil = 0;
   private hurt = 0;
   private lastDist = -1;
@@ -79,7 +82,16 @@ export class Hud {
     this.boosted = this.guarded = false;
     this.seenKnot = 0;
     this.bannerUntil = 0;
+    this.attackHintUntil = 0;
+    this.seenAttacks.clear();
     this.lastDist = -1;
+  }
+
+  attackHint(kind: 'quake' | 'tail' | 'vortex'): void {
+    if (this.seenAttacks.has(kind)) return;
+    this.seenAttacks.add(kind);
+    this.attackHintText = kind === 'quake' ? this.copy.quakeHint : kind === 'tail' ? this.copy.tailHint : this.copy.vortexHint;
+    this.attackHintUntil = performance.now() + 3600;
   }
 
   setMarker(visible: boolean, x: number, y: number, dist: number, isKnot: boolean, offscreen: boolean, angle: number): void {
@@ -139,7 +151,8 @@ export class Hud {
     const fire = s.fireballs.items.some((b) => b.active && !b.returned);
     let text = '';
     if (s.phase === 'playing') {
-      if (s.playTime < 4) text = this.copy.steer;
+      if (performance.now() < this.attackHintUntil) text = this.attackHintText;
+      else if (s.playTime < 4) text = this.copy.steer;
       else if (!this.boosted) text = this.copy.boost;
       else if (fire && !this.guarded) text = this.copy.guard;
       else if (s.boundCount === 0 && s.active) text = this.copy.knot;

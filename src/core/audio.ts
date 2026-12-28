@@ -16,7 +16,7 @@ export interface Ambience {
 }
 
 export type Sound =
-  | 'roar' | 'growl' | 'shoot' | 'boom' | 'splash' | 'guard' | 'hurt' | 'dash' | 'bound' | 'bump' | 'flap' | 'thunder' | 'move' | 'select' | 'win';
+  | 'roar' | 'growl' | 'shoot' | 'boom' | 'splash' | 'guard' | 'hurt' | 'dash' | 'sweep' | 'bound' | 'bump' | 'flap' | 'thunder' | 'move' | 'select' | 'win';
 
 const SCALE = [0, 2, 3, 7, 8, 12, 14, 15, 19] as const;
 const ROOT = 73.42;
@@ -207,6 +207,8 @@ export class AudioEngine {
         return tone({ ...v, gain: v.gain * 0.35 }, 'sawtooth', [[0, 420], [0.35, 95]], [[0, 0.6], [0.4, 0.001]]) && undefined;
       case 'dash':
         return hiss(v, n.pink, 'bandpass', [[0, 500], [0.12, 3200], [0.5, 700]], 0.9, [[0, 0.05], [0.07, 1.7], [0.55, 0.001]]);
+      case 'sweep':
+        return hiss({ ...v, gain: v.gain * 1.25 }, n.pink, 'bandpass', [[0, 180], [0.22, 900], [0.85, 190]], 0.75, [[0, 0.04], [0.14, 1.6], [0.95, 0.001]]);
       case 'bound':
         this.duck(0.3, 1.8);
         gong({ ...v, gain: v.gain * 0.7 }, ROOT * 1.5, 6.5);

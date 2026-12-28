@@ -1,6 +1,7 @@
 import { Vector3 } from 'three';
 import { DRAGON, FLIGHT, KNOT_SEGMENTS, KNOT_TURNS, MAX_FEATHERS, ORBIT } from '../config/tuning';
 import { ControlState } from '../core/input';
+import { AttackKind, AttackManager } from './attacks';
 import { DragonMotion, DragonState } from './dragon-motion';
 import { Fireball, FireballHit, FireballPool } from './fireballs';
 import { Flight, OrbitTarget } from './flight';
@@ -18,6 +19,10 @@ export interface SessionEvents {
   dash(): void;
   bump(at: Vector3): void;
   phase(next: SessionPhase): void;
+  attackHint?(kind: Exclude<AttackKind, 'fire'>): void;
+  quakeImpact?(x: number, z: number): void;
+  tailSweep?(at: Vector3): void;
+  vortexStart?(at: Vector3): void;
 }
 
 export interface Knot extends OrbitTarget {
@@ -37,6 +42,7 @@ export class Session {
   readonly flight = new Flight();
   readonly dragon: DragonMotion;
   readonly fireballs = new FireballPool();
+  readonly attacks: AttackManager;
   readonly knots: Knot[];
   phase: SessionPhase = 'idle';
   feathers: number = MAX_FEATHERS;
@@ -54,12 +60,20 @@ export class Session {
   private readonly boundFlags: boolean[] = [];
 
   constructor(private readonly events: SessionEvents) {
+    this.attacks = new AttackManager({
+      hint: (kind) => events.attackHint?.(kind),
+      quakeImpact: (x, z) => events.quakeImpact?.(x, z),
+      tailSweep: (at) => events.tailSweep?.(at),
+      vortexStart: (at) => events.vortexStart?.(at),
+      playerHit: () => this.damagePlayer(),
+    });
     this.dragon = new DragonMotion({
       enter: (s) => events.dragon(s),
       shoot: (origin) => {
         const f = this.fireballs.spawn(origin, this.flight.position, this.velocity);
         if (f) events.shot(f.position);
       },
+      slamImpact: (origin) => this.attacks.onSlamImpact(origin),
     });
     this.knots = KNOT_SEGMENTS.map((segment) => {
       const radius = bodyRadius(segment / (DRAGON.segments - 1));
@@ -93,12 +107,14 @@ export class Session {
     this.playTime = 0;
     this.stormGoal = 1.35;
     this.dragon.bound = 0;
+    this.attacks.clear(this.dragon);
     this.dragon.setState('sink');
     this.setPhase('playing');
   }
 
   stop(): void {
     this.fireballs.clear();
+    this.attacks.clear(this.dragon);
     this.stormGoal = 1;
     this.dragon.bound = 0;
     for (const k of this.knots) k.bound = false;
@@ -122,6 +138,17 @@ export class Session {
     if (this.flight.dashing && !wasDashing) this.events.dash();
     this.velocity.subVectors(this.flight.position, this.flight.previous).divideScalar(dt);
     this.collideBody();
+    if (this.phase !== 'playing') return;
+
+    this.attacks.step(
+      dt,
+      this.time,
+      this.storm,
+      this.boundCount,
+      this.dragon,
+      this.flight,
+      this.flight.dashing || this.invulnerable > 0,
+    );
     if (this.phase !== 'playing') return;
 
     for (const k of this.knots) {
@@ -148,9 +175,21 @@ export class Session {
     this.events.bound(n, k.center);
     if (n === this.knots.length) {
       this.fireballs.clear();
+      this.attacks.clear(this.dragon);
       this.stormGoal = 0.7;
       this.dragon.setState('calm');
       this.setPhase('won');
+    }
+  }
+
+  private damagePlayer(): void {
+    this.feathers -= 1;
+    this.invulnerable = FLIGHT.invulnerable;
+    this.events.hurt(this.feathers);
+    if (this.feathers <= 0) {
+      this.fireballs.clear();
+      this.attacks.clear(this.dragon);
+      this.setPhase('lost');
     }
   }
 
@@ -158,13 +197,7 @@ export class Session {
     this.events.fireball(kind, f);
     if (kind === 'dragon') this.dragon.stun();
     if (kind !== 'player') return;
-    this.feathers -= 1;
-    this.invulnerable = FLIGHT.invulnerable;
-    this.events.hurt(this.feathers);
-    if (this.feathers <= 0) {
-      this.fireballs.clear();
-      this.setPhase('lost');
-    }
+    this.damagePlayer();
   };
 
   private setPhase(next: SessionPhase): void {

@@ -20,6 +20,35 @@ export const DRAGON = {
 
 export const FIREBALL = { pool: 12, speed: 40, homing: 0.55, radius: 1.7, life: 7, returnSpeed: 85 } as const;
 
+export const ATTACKS = {
+  slamTelegraph: 0.9,
+  slamDrop: 0.5,
+  quakeHold: 0.35,
+  quakeSpeed: 34,
+  quakeMaxRadius: 160,
+  quakeBand: 3,
+  quakeHeight: 6,
+  tailBase: 102,
+  tailCount: 26,
+  tailRange: 55,
+  tailTelegraph: 1.2,
+  tailDuration: 1.3,
+  tailLength: 40,
+  tailHeight: 5,
+  tailSweep: (140 * Math.PI) / 180,
+  tailBlend: 0.4,
+  tailHitPad: 1.6,
+  tailWaitMax: 6,
+  vortexAhead: 70,
+  vortexTelegraph: 1.0,
+  vortexDuration: 6.0,
+  vortexRadius: 70,
+  vortexPull: 14,
+  vortexDown: 4,
+  vortexHitRadius: 7,
+  vortexHitHeight: 6,
+} as const;
+
 /** Leher, lengkung pertama, dan lengkung kedua: semuanya di atas air saat leher terangkat. */
 export const KNOT_SEGMENTS = [17, 61, 108] as const;
 /** Lilitan yang dibutuhkan ikatan pertama, kedua, dan ketiga. */

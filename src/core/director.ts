@@ -45,8 +45,18 @@ export class Director {
           this.engine.effects.splash(c.x, c.z, 2);
           this.sound('splash', c, 1.1);
         }
+        if (s === 'slam') this.sound('growl', d.points[0]!, 1.3);
         if (s === 'stun') this.sound('growl', d.points[0]!, 1.4);
       },
+      attackHint: (kind) => this.hud.attackHint(kind),
+      quakeImpact: (x, z) => {
+        this.engine.effects.quakeImpact(x, z);
+        const at = this.session.dragon.points[0]!;
+        this.sound('splash', at, 1.4);
+        this.sound('boom', at, 1.25);
+      },
+      tailSweep: (at) => this.sound('sweep', at, 1.15),
+      vortexStart: () => this.audio?.play('thunder', 0, 0, 0.55),
       shot: (at) => this.sound('shoot', at),
       fireball: (kind, f) => {
         this.engine.effects.fireballHit(kind, f.position);

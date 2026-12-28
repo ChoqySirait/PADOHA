@@ -13,6 +13,9 @@ export interface HudCopy {
   readonly wind: string;
   readonly guard: string;
   readonly knot: string;
+  readonly quakeHint: string;
+  readonly tailHint: string;
+  readonly vortexHint: string;
   readonly knots: string;
   readonly feathers: string;
   readonly windMeter: string;
@@ -91,6 +94,9 @@ const ID_COPY: Copy = {
     wind: 'Terbang rendah di atas air mengisi Angin lebih cepat',
     guard: 'Klik kanan atau E tepat saat bola api datang untuk memantulkannya',
     knot: 'Dekati cincin cahaya, lalu tahan boost untuk melilit',
+    quakeHint: 'Naik! Gelombang datang',
+    tailHint: 'Awas ekor, naik atau Lesat',
+    vortexHint: 'Tahan boost untuk lolos dari pusaran',
     knots: 'Ikatan',
     feathers: 'Bulu',
     windMeter: 'Angin',
@@ -236,6 +242,9 @@ const EN_COPY: Copy = {
     wind: 'Skim low over the water to refill Wind faster',
     guard: 'Right click or press E as a fireball arrives to deflect it',
     knot: 'Approach a ring of light, then hold boost to wind around it',
+    quakeHint: 'Climb! Shockwave incoming',
+    tailHint: 'Watch the tail, climb or Dash',
+    vortexHint: 'Hold boost to escape the vortex',
     knots: 'Knots',
     feathers: 'Feathers',
     windMeter: 'Wind',

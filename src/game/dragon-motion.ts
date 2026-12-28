@@ -1,11 +1,12 @@
 import { Vector3 } from 'three';
-import { DRAGON } from '../config/tuning';
+import { ATTACKS, DRAGON } from '../config/tuning';
 
-export type DragonState = 'pose' | 'swim' | 'rise' | 'aim' | 'fire' | 'hold' | 'stun' | 'sink' | 'calm';
+export type DragonState = 'pose' | 'swim' | 'rise' | 'aim' | 'fire' | 'hold' | 'slam' | 'stun' | 'sink' | 'calm';
 
 export interface DragonEvents {
   shoot(origin: Vector3, target: Vector3): void;
   enter(state: DragonState): void;
+  slamImpact?(at: Vector3): void;
 }
 
 const TAU = Math.PI * 2;
@@ -32,6 +33,8 @@ export class DragonMotion {
   speed = 0;
   /** Lilitan yang sedang berjalan menahan laju badan, 0..1. */
   grip = 0;
+  allowRise = true;
+  riseMode: 'fire' | 'quake' = 'fire';
   boundMask: readonly boolean[] = [];
 
   private s = DRAGON.ringRadius * Math.PI * 0.62;
@@ -40,6 +43,9 @@ export class DragonMotion {
   private shots = 0;
   private droop = 0;
   private recoil = 0;
+  private slamLift = 0;
+  private slamDip = 0;
+  private slammed = false;
   private readonly anchor = new Vector3();
   private readonly toTarget = new Vector3(0, 0, 1);
   private readonly bez = Array.from({ length: 4 }, () => new Vector3());
@@ -53,6 +59,7 @@ export class DragonMotion {
     this.state = next;
     this.clock = 0;
     this.shots = 0;
+    if (next === 'slam') this.slammed = false;
     this.events.enter(next);
   }
 
@@ -82,9 +89,36 @@ export class DragonMotion {
     this.droop += (wantDroop - this.droop) * (1 - Math.exp(-3 * dt));
     const wantRecoil = this.state === 'aim' ? 6 : 0;
     this.recoil += (wantRecoil - this.recoil) * (1 - Math.exp(-(wantRecoil > 0 ? 4 : 9) * dt));
-    const wantCharge = this.state === 'aim' ? smooth(this.clock / DRAGON.aimTime) : this.state === 'fire' ? 1 : this.state === 'pose' ? 0.22 : 0.06;
+    if (this.state === 'slam') {
+      if (this.clock < ATTACKS.slamTelegraph) {
+        this.slamLift = smooth(this.clock / ATTACKS.slamTelegraph);
+        this.slamDip = 0;
+      } else {
+        const dropT = Math.min(1, (this.clock - ATTACKS.slamTelegraph) / ATTACKS.slamDrop);
+        this.slamLift = 1 - smooth(dropT);
+        this.slamDip = smooth(dropT);
+      }
+    } else {
+      this.slamLift *= Math.exp(-6 * dt);
+      if (this.lift < 0.05) this.slamDip *= Math.exp(-4 * dt);
+    }
+    const wantCharge = this.state === 'aim'
+      ? smooth(this.clock / DRAGON.aimTime)
+      : this.state === 'fire'
+        ? 1
+        : this.state === 'slam'
+          ? 0.45
+          : this.state === 'pose'
+            ? 0.22
+            : 0.06;
     this.charge += (wantCharge - this.charge) * (1 - Math.exp(-8 * dt));
-    const wantJaw = this.state === 'fire' ? 1 : this.state === 'aim' ? 0.75 : this.state === 'stun' ? 0.5 : 0.22 + 0.1 * Math.sin(this.time * 0.9);
+    const wantJaw = this.state === 'fire'
+      ? 1
+      : this.state === 'aim' || (this.state === 'slam' && this.clock < ATTACKS.slamTelegraph)
+        ? 0.75
+        : this.state === 'stun'
+          ? 0.5
+          : 0.22 + 0.1 * Math.sin(this.time * 0.9);
     this.jaw += (wantJaw - this.jaw) * (1 - Math.exp(-7 * dt));
 
     this.layBody(target, dt);
@@ -94,10 +128,12 @@ export class DragonMotion {
     const c = this.clock;
     switch (this.state) {
       case 'swim':
-        if (c > DRAGON.swimMin && this.pathY(this.s - DRAGON.neck * DRAGON.spacing * 0.73) < -11) this.setState('rise');
+        if (this.allowRise && c > DRAGON.swimMin && this.pathY(this.s - DRAGON.neck * DRAGON.spacing * 0.73) < -11) {
+          this.setState('rise');
+        }
         break;
       case 'rise':
-        if (c > DRAGON.riseTime) this.setState('aim');
+        if (c > DRAGON.riseTime) this.setState(this.riseMode === 'quake' ? 'hold' : 'aim');
         break;
       case 'aim':
         if (c > DRAGON.aimTime) this.setState('fire');
@@ -112,7 +148,18 @@ export class DragonMotion {
         break;
       }
       case 'hold':
-        if (c > DRAGON.holdTime) this.setState('sink');
+        if (this.riseMode === 'quake') {
+          if (c > ATTACKS.quakeHold) this.setState('slam');
+        } else if (c > DRAGON.holdTime) {
+          this.setState('sink');
+        }
+        break;
+      case 'slam':
+        if (!this.slammed && c >= ATTACKS.slamTelegraph + ATTACKS.slamDrop) {
+          this.slammed = true;
+          this.events.slamImpact?.(this.points[0]!);
+          this.setState('sink');
+        }
         break;
       case 'stun':
         if (c > DRAGON.stunTime) this.setState('sink');
@@ -170,16 +217,16 @@ export class DragonMotion {
     const [p0, p1, p2, p3] = this.bez as [Vector3, Vector3, Vector3, Vector3];
     const t = this.time;
     const side = Math.sin(t * 0.7) * 5;
-    const h = 27 + Math.sin(t * 1.1) * 1.6 - this.droop * 17;
+    const h = (27 + Math.sin(t * 1.1) * 1.6 - this.droop * 17 + this.slamLift * 5.2) * (1 - this.slamDip);
     p0.copy(this.anchor);
-    p3.copy(this.anchor).addScaledVector(this.toTarget, 15 - this.recoil);
+    p3.copy(this.anchor).addScaledVector(this.toTarget, 15 - this.recoil + this.slamDip * 14);
     p3.y = h;
-    p3.x += -this.toTarget.z * side;
-    p3.z += this.toTarget.x * side;
+    p3.x += -this.toTarget.z * side * (1 - this.slamDip);
+    p3.z += this.toTarget.x * side * (1 - this.slamDip);
     p1.copy(this.anchor).addScaledVector(this.toTarget, 9);
-    p1.y = this.anchor.y * 0.3 + 15;
+    p1.y = (this.anchor.y * 0.3 + 15) * (1 - this.slamDip * 0.65);
     p2.copy(p3).addScaledVector(this.toTarget, -27);
-    p2.y += 7 - this.droop * 3;
+    p2.y += 7 - this.droop * 3 - this.slamDip * 4;
 
     // Kurva dicuplik ulang dengan jarak seragam supaya sisik tidak melar.
     const n = this.fine.length - 1;

@@ -1,4 +1,5 @@
 import { Vector3 } from 'three';
+import { ATTACKS } from '../config/tuning';
 import { createRng } from '../core/rng';
 import { FireballHit } from '../game/fireballs';
 import { Session, bodyRadius } from '../game/session';
@@ -24,6 +25,7 @@ export class Effects {
     this.air(dt, camera, s);
     this.dragonWater(dt, s, dragon);
     this.dragonBody(dt, s);
+    this.attackEffects(dt, s);
     this.fire(dt, s);
     if (flying) this.bird(dt, s);
     this.field.update(dt, 3.2 * s.storm, 1.4 * s.storm);
@@ -64,6 +66,11 @@ export class Effects {
       });
     }
     this.shake = Math.max(this.shake, 0.55);
+  }
+
+  quakeImpact(x: number, z: number): void {
+    this.splash(x, z, 3.2);
+    this.shake = Math.max(this.shake, 1.15);
   }
 
   splash(x: number, z: number, power: number): void {
@@ -143,6 +150,83 @@ export class Effects {
         life: 0.5 + this.r() * 0.5, size: 1.2, grow: 2.2, r: 1.5, g: 0.36, b: 0.05, alpha: 0.45, glow: 1, drag: 1,
       });
     });
+  }
+
+  private attackEffects(dt: number, s: Session): void {
+    const q = s.attacks.quake;
+    if (q.active) {
+      this.every('gempa', 0.04, dt, () => {
+        const count = this.field.scaled(22);
+        for (let i = 0; i < count; i++) {
+          const a = (i / count) * Math.PI * 2 + this.r() * 0.2;
+          const px = q.x + Math.cos(a) * q.radius;
+          const pz = q.z + Math.sin(a) * q.radius;
+          const wy = waveHeight(px, pz, s.time, s.storm);
+          this.put(px, wy + 0.4, pz, Math.cos(a) * 6, 4 + this.r() * 7, Math.sin(a) * 6, {
+            life: 0.45 + this.r() * 0.35, size: 1.0 + this.r() * 1.4, grow: 1.5,
+            r: 0.65, g: 0.62, b: 0.62, alpha: 0.58, gravity: 15, drag: 0.5, streak: 0.35,
+          });
+        }
+      });
+    }
+
+    const tail = s.attacks.tail;
+    if (tail.phase === 'telegraph') {
+      const base = s.dragon.points[ATTACKS.tailBase]!;
+      this.every('ekorTanda', 0.045, dt, () => {
+        const a = this.r() * Math.PI * 2;
+        const d = 2 + this.r() * 14;
+        const px = base.x + Math.cos(a) * d;
+        const pz = base.z + Math.sin(a) * d;
+        const wy = waveHeight(px, pz, s.time, s.storm);
+        this.put(px, wy + 0.3, pz, this.s() * 3, 3 + this.r() * 6, this.s() * 3, {
+          life: 0.55 + this.r() * 0.4, size: 0.9 + this.r() * 1.2, grow: 1.4,
+          r: 0.62, g: 0.54, b: 0.5, alpha: 0.55, gravity: 12, drag: 0.5,
+        });
+      });
+    } else if (tail.phase === 'sweep') {
+      this.every('ekorSapu', 0.025, dt, () => {
+        for (let i = 0; i < ATTACKS.tailCount; i += 3) {
+          const p = s.dragon.points[ATTACKS.tailBase + i]!;
+          const wy = waveHeight(p.x, p.z, s.time, s.storm);
+          this.put(p.x + this.s() * 2, Math.max(wy + 0.4, p.y - 2), p.z + this.s() * 2, this.s() * 5, 4 + this.r() * 7, this.s() * 5, {
+            life: 0.6 + this.r() * 0.4, size: 0.7 + this.r() * 1.3, grow: 1.6,
+            r: 0.65, g: 0.62, b: 0.6, alpha: 0.55, gravity: 16, drag: 0.45, streak: 0.5,
+          });
+        }
+      });
+    }
+
+    const v = s.attacks.vortex;
+    if (v.phase !== 'idle') {
+      const spin = v.phase === 'active' ? 1 : 0.45;
+      this.every('pusaran', 0.035, dt, () => {
+        const count = this.field.scaled(8);
+        for (let i = 0; i < count; i++) {
+          const a = this.r() * Math.PI * 2;
+          const dist = 6 + this.r() * (ATTACKS.vortexRadius * 0.75);
+          const tx = -Math.sin(a);
+          const tz = Math.cos(a);
+          const speed = (12 + (1 - dist / ATTACKS.vortexRadius) * 20) * spin;
+          const px = v.x + Math.cos(a) * dist;
+          const pz = v.z + Math.sin(a) * dist;
+          const wy = waveHeight(px, pz, s.time, s.storm);
+          const mist = this.r() < 0.45;
+          this.put(px, wy + (mist ? 2.5 + this.r() * 5 : 0.6 + this.r() * 2), pz, tx * speed - Math.cos(a) * 5, mist ? 1.5 : 3 + this.r() * 5, tz * speed - Math.sin(a) * 5, {
+            life: mist ? 1.4 + this.r() * 0.8 : 0.55 + this.r() * 0.35,
+            size: mist ? 5 + this.r() * 6 : 0.6 + this.r() * 1.0,
+            grow: mist ? 2.5 : 1.0,
+            r: mist ? 0.36 : 0.58,
+            g: mist ? 0.34 : 0.58,
+            b: mist ? 0.36 : 0.64,
+            alpha: mist ? 0.2 : 0.55,
+            gravity: mist ? 0 : 12,
+            drag: 0.6,
+            streak: mist ? 0 : 0.65,
+          });
+        }
+      });
+    }
   }
 
   private fire(dt: number, s: Session): void {
