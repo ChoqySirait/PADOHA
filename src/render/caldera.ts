@@ -19,7 +19,7 @@ void main() {
   float r = fbm(vW.xz * 0.05 + vW.y * 0.03);
   float layer = fbm(vec2(vW.y * 0.32 + r * 3.0, (vW.x + vW.z) * 0.012));
   float g0 = fbm(vW.xz * 0.16 + vW.y * 0.11), gx = fbm(vW.xz * 0.16 + vW.y * 0.11 + vec2(0.12, 0.0)), gz = fbm(vW.xz * 0.16 + vW.y * 0.11 + vec2(0.0, 0.12));
-  n = normalize(n + vec3(g0 - gx, 0.0, g0 - gz) * 5.5 + vec3(0.0, (layer - 0.5) * 0.5, 0.0) * (1.0 - n.y));
+  n = normalize(n + vec3(g0 - gx, 0.0, g0 - gz) * 5.5 / (1.0 + dist * 0.02) + vec3(0.0, (layer - 0.5) * 0.5, 0.0) * (1.0 - n.y));
   vec3 rock = mix(vec3(0.045, 0.040, 0.044), vec3(0.150, 0.110, 0.088), layer) * (0.7 + 0.6 * r);
   vec3 grass = mix(vec3(0.028, 0.050, 0.026), vec3(0.075, 0.080, 0.034), r);
   vec3 al = mix(rock, grass, smoothstep(0.66, 0.84, n.y + (r - 0.5) * 0.25) * smoothstep(170.0, 40.0, vW.y));

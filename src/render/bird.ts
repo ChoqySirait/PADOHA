@@ -114,14 +114,14 @@ function buildBird(): BufferGeometry {
     // Sayap sabit: tepi depan melengkung, ujung runcing menyapu ke belakang.
     sheet(30, 7, 1, (u, v) => {
       const lead = -0.42 - Math.sin(Math.min(1, u * 1.9) * Math.PI * 0.5) * 0.36 + Math.pow(u, 2.1) * 1.72;
-      const chord = (0.78 * Math.pow(1 - u, 0.62) + 0.05) * (1 - 0.12 * Math.sin(u * Math.PI));
+      const chord = (1.12 * Math.pow(1 - u, 0.55) + 0.07) * (1 - 0.08 * Math.sin(u * Math.PI));
       const camber = Math.sin(v * Math.PI) * 0.055 * (1 - u) + 0.08;
-      return [s * (0.13 + u * 2.95), camber + Math.sin(u * Math.PI) * 0.14, lead + v * chord];
+      return [s * (0.13 + u * 2.7), camber + Math.sin(u * Math.PI) * 0.2 - v * chord * 0.42, lead + v * chord];
     });
     // Ekor bercabang panjang.
     sheet(16, 3, 2, (u, v) => {
-      const w = 0.17 * Math.pow(1 - u, 0.75) + 0.012;
-      return [s * (0.02 + Math.pow(u, 1.25) * 0.72 + (v - 0.35) * w), 0.02, 0.52 + u * 1.95];
+      const w = 0.34 * Math.pow(1 - u, 0.7) + 0.02;
+      return [s * (0.02 + Math.pow(u, 1.25) * 0.72 + (v - 0.35) * w), 0.02 - u * 0.22, 0.52 + u * 1.95];
     });
   }
   const g = new BufferGeometry();
@@ -158,7 +158,7 @@ export class SwallowAndRibbon {
     });
     this.mesh = new Mesh(this.geo, this.mat);
     this.mesh.frustumCulled = false;
-    this.mesh.scale.setScalar(0.92);
+    this.mesh.scale.setScalar(1.15);
 
     const t = new Float32Array(TRAIL * 2);
     const idx: number[] = [];

@@ -850,7 +850,8 @@ canvas#c {
 }
 
 .hud-hint {
-  bottom: clamp(5rem, 17vh, 9rem);
+  bottom: clamp(1.2rem, 4.5vh, 2.6rem);
+  max-width: min(46vw, 40rem);
   font-size: calc(1.2rem * var(--ui-scale));
 }
 

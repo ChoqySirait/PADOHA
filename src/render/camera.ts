@@ -73,7 +73,7 @@ export class CameraRig {
     const orbit = f.orbiting && s.active ? 1 : 0;
     const back = 8.6 + (f.speed - 26) * 0.055 + (f.dashing ? 3 : 0) + orbit * 6;
     this.tmp.copy(birdPos).addScaledVector(f.forward, -back);
-    this.tmp.y += 2.5 - f.forward.y * 1.6 + orbit * 2.5;
+    this.tmp.y += 3.7 - f.forward.y * 1.6 + orbit * 2.5;
     if (orbit && s.active) {
       this.out.subVectors(birdPos, s.active.center).normalize();
       this.tmp.addScaledVector(this.out, 7);
