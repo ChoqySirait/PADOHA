@@ -40,6 +40,9 @@ export class AudioEngine {
   private tension = 0;
   private playing = false;
   private lastStep = 0;
+  private musicVol = 0.8;
+  private effectsVol = 1;
+  private pauseScale = 1;
 
   constructor(ctx: BaseAudioContext) {
     this.ctx = ctx;
@@ -147,11 +150,20 @@ export class AudioEngine {
   }
 
   setVolumes(master: number, music: number, effects: number): void {
+    this.musicVol = music;
+    this.effectsVol = effects;
     const t = this.ctx.currentTime;
     this.master.gain.setTargetAtTime(master, t, 0.05);
-    this.music.gain.setTargetAtTime(music * 0.9, t, 0.05);
+    this.music.gain.setTargetAtTime(music * 0.9 * this.pauseScale, t, 0.05);
     this.sfx.gain.setTargetAtTime(effects, t, 0.05);
-    this.world.gain.setTargetAtTime(effects, t, 0.05);
+    this.world.gain.setTargetAtTime(effects * this.pauseScale, t, 0.05);
+  }
+
+  setPaused(paused: boolean): void {
+    this.pauseScale = paused ? 0.25 : 1;
+    const t = this.ctx.currentTime;
+    this.music.gain.setTargetAtTime(this.musicVol * 0.9 * this.pauseScale, t, 0.08);
+    this.world.gain.setTargetAtTime(this.effectsVol * this.pauseScale, t, 0.08);
   }
 
   ambience(a: Ambience): void {

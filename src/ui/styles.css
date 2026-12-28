@@ -134,7 +134,8 @@ canvas#c {
 }
 
 /* Latar gradasi sisi kiri — menjaga adegan 3D tetap terbuka */
-.title-screen {
+.title-screen,
+.pause-screen {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -146,6 +147,17 @@ canvas#c {
     rgba(10, 13, 20, 0.08) 54%,
     rgba(10, 13, 20, 0) 72%
   );
+}
+
+.pause-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: clamp(2rem, 4.2vw, 3.3rem);
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--c-bone);
+  text-shadow: 0 6px 26px rgba(10, 13, 20, 0.65);
 }
 
 .title-top {
@@ -645,8 +657,12 @@ canvas#c {
 
 /* Tata letak ringkas untuk lanskap ponsel (844x390) */
 @media (max-height: 460px) {
-  .title-screen {
+  .title-screen,
+  .pause-screen {
     padding: 0.9rem 1.8rem;
+  }
+  .pause-title {
+    font-size: 1.75rem;
   }
   .title-top {
     padding-top: 0.25rem;

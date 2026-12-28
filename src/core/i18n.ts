@@ -34,6 +34,10 @@ export interface Copy {
   readonly back: string;
   readonly resetDefaults: string;
   readonly playHint: string;
+  readonly pauseTitle: string;
+  readonly resume: string;
+  readonly restart: string;
+  readonly quitToTitle: string;
   readonly contextLost: string;
   readonly webgl2Missing: string;
   readonly keyHintsTitle: string;
@@ -68,7 +72,11 @@ const ID_COPY: Copy = {
   loading: 'Menyiapkan kaldera',
   back: 'Kembali',
   resetDefaults: 'Kembalikan Bawaan',
-  playHint: 'Kembali ke judul',
+  playHint: 'Jeda',
+  pauseTitle: 'Jeda',
+  resume: 'Lanjut',
+  restart: 'Ulangi',
+  quitToTitle: 'Keluar ke judul',
   contextLost: 'Konteks grafis terputus. Menunggu pemulihan.',
   webgl2Missing:
     'Browser ini belum mendukung WebGL2. Silakan perbarui browser atau aktifkan akselerasi grafis untuk membuka PADOHA.',
@@ -209,7 +217,11 @@ const EN_COPY: Copy = {
   loading: 'Preparing caldera',
   back: 'Back',
   resetDefaults: 'Reset Defaults',
-  playHint: 'Return to title',
+  playHint: 'Pause',
+  pauseTitle: 'Paused',
+  resume: 'Resume',
+  restart: 'Restart',
+  quitToTitle: 'Quit to title',
   contextLost: 'Graphics context lost. Waiting for recovery.',
   webgl2Missing:
     'This browser does not support WebGL2. Please update your browser or enable hardware acceleration to run PADOHA.',

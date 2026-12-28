@@ -3,21 +3,24 @@ import { AppSettings, SettingsStore } from '../core/settings';
 import { Director } from '../core/director';
 import { AboutScreen } from './about';
 import { LoadingVeil } from './loading';
+import { PauseScreen } from './pause';
 import { SettingsMenu } from './settings-menu';
 import { TitleScreen } from './title';
 
-export type ScreenMode = 'title' | 'settings' | 'about' | 'play';
+export type ScreenMode = 'title' | 'settings' | 'about' | 'play' | 'pause';
 
 export class AppShell {
   private readonly root: HTMLDivElement;
   private readonly loading: LoadingVeil;
   private readonly title: TitleScreen;
+  private readonly pause: PauseScreen;
   private readonly settings: SettingsMenu;
   private readonly about: AboutScreen;
   private readonly playHint: HTMLButtonElement;
   private readonly playHintText: HTMLSpanElement;
   private readonly statusBanner: HTMLDivElement;
   private mode: ScreenMode = 'title';
+  private settingsReturn: 'title' | 'pause' = 'title';
 
   constructor(
     private readonly store: SettingsStore,
@@ -30,15 +33,22 @@ export class AppShell {
     this.loading = new LoadingVeil(copy);
 
     this.title = new TitleScreen(copy, {
-      onStart: () => this.setMode('play'),
-      onOpenSettings: () => this.setMode('settings'),
+      onStart: () => this.startGame(),
+      onOpenSettings: () => this.openSettings('title'),
       onOpenAbout: () => this.setMode('about'),
       onToggleFullscreen: () => void this.toggleFullscreen(),
     });
 
+    this.pause = new PauseScreen(copy, {
+      onResume: () => this.resumeGame(),
+      onRestart: () => this.startGame(),
+      onOpenSettings: () => this.openSettings('pause'),
+      onQuitToTitle: () => this.quitToTitle(),
+    });
+
     this.settings = new SettingsMenu(
       this.store,
-      () => this.setMode('title'),
+      () => this.setMode(this.settingsReturn),
       () => void this.toggleFullscreen(),
     );
 
@@ -53,19 +63,25 @@ export class AppShell {
     this.playHintText = document.createElement('span');
     this.playHintText.textContent = copy.playHint;
     this.playHint.append(escCap, this.playHintText);
-    this.playHint.addEventListener('click', () => this.setMode('title'));
+    this.playHint.addEventListener('click', () => this.handlePlayEscape());
 
     this.statusBanner = document.createElement('div');
     this.statusBanner.className = 'status-banner is-hidden';
     this.statusBanner.textContent = copy.contextLost;
 
-    this.root.append(this.title.element, this.settings.element, this.about.element);
+    this.root.append(this.title.element, this.pause.element, this.settings.element, this.about.element);
     document.body.append(this.director.hud.element, this.root, this.playHint, this.loading.element, this.statusBanner);
+
+    this.director.onPauseRequest = () => {
+      if (this.mode === 'play') this.pauseGame();
+      else if (this.mode === 'pause') this.resumeGame();
+    };
 
     this.applyDomSettings(this.store.current);
     this.store.subscribe((next) => this.applyDomSettings(next));
 
     window.addEventListener('keydown', this.handleKeyDown);
+    window.addEventListener('blur', this.handleWindowBlur);
     document.addEventListener('fullscreenchange', this.handleFullscreenChange);
   }
 
@@ -79,33 +95,65 @@ export class AppShell {
   }
 
   setMode(next: ScreenMode): void {
-    const was = this.mode;
     this.mode = next;
     this.title.hide();
+    this.pause.hide();
     this.settings.hide();
     this.about.hide();
     this.playHint.classList.toggle('is-active', next === 'play');
 
     if (next === 'title') {
-      if (was === 'play') this.director.quit();
       this.title.show();
+    } else if (next === 'pause') {
+      this.pause.show();
     } else if (next === 'settings') {
       this.settings.show();
     } else if (next === 'about') {
       this.about.show();
     } else {
       (document.activeElement as HTMLElement | null)?.blur();
-      this.director.play();
     }
   }
 
   dispose(): void {
     window.removeEventListener('keydown', this.handleKeyDown);
+    window.removeEventListener('blur', this.handleWindowBlur);
     document.removeEventListener('fullscreenchange', this.handleFullscreenChange);
     this.root.remove();
     this.playHint.remove();
     this.loading.element.remove();
     this.statusBanner.remove();
+  }
+
+  private startGame(): void {
+    this.setMode('play');
+    this.director.play();
+  }
+
+  private pauseGame(): void {
+    if (this.director.session.phase !== 'playing') return;
+    this.director.pause();
+    this.setMode('pause');
+  }
+
+  private resumeGame(): void {
+    this.director.resume();
+    this.setMode('play');
+  }
+
+  private quitToTitle(): void {
+    this.director.quit();
+    this.setMode('title');
+  }
+
+  private openSettings(returnTo: 'title' | 'pause'): void {
+    this.settingsReturn = returnTo;
+    this.setMode('settings');
+  }
+
+  private handlePlayEscape(): void {
+    if (this.director.session.phase === 'playing') this.pauseGame();
+    else this.quitToTitle();
   }
 
   private applyDomSettings(settings: AppSettings): void {
@@ -117,6 +165,7 @@ export class AppShell {
     const copy = getCopy(settings.locale);
     this.loading.setCopy(copy);
     this.title.setCopy(copy, Boolean(document.fullscreenElement));
+    this.pause.setCopy(copy);
     this.settings.sync();
     this.about.setCopy(copy);
     this.playHintText.textContent = copy.playHint;
@@ -141,6 +190,12 @@ export class AppShell {
     this.settings.sync();
   };
 
+  private readonly handleWindowBlur = (): void => {
+    if (this.mode === 'play' && this.director.session.phase === 'playing') {
+      this.pauseGame();
+    }
+  };
+
   private readonly handleKeyDown = (event: KeyboardEvent): void => {
     if (event.key === 'f' || event.key === 'F') {
       if (!event.ctrlKey && !event.metaKey && !event.altKey) {
@@ -155,13 +210,15 @@ export class AppShell {
     }
     if (this.mode === 'title') {
       this.title.handleKey(event);
+    } else if (this.mode === 'pause') {
+      this.pause.handleKey(event);
     } else if (this.mode === 'settings') {
       this.settings.handleKey(event);
     } else if (this.mode === 'about') {
       this.about.handleKey(event);
     } else if (this.mode === 'play' && event.key === 'Escape') {
       event.preventDefault();
-      this.setMode('title');
+      this.handlePlayEscape();
     }
   };
 }

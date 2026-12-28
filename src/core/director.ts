@@ -13,6 +13,8 @@ import { AppSettings, SettingsStore } from './settings';
 export class Director {
   readonly session: Session;
   readonly hud: Hud;
+  paused = false;
+  onPauseRequest?: () => void;
   private engine!: RenderEngine;
   private audio: AudioEngine | null = null;
   private readonly input: InputController;
@@ -104,6 +106,8 @@ export class Director {
   }
 
   play(): void {
+    this.paused = false;
+    this.audio?.setPaused(false);
     this.session.start(-20, 13, 34, 0.1);
     this.engine.bird.resetTrail(this.session.flight.position);
     this.engine.cameraRig.startPlay();
@@ -113,7 +117,27 @@ export class Director {
     this.nextBolt = 7;
   }
 
+  pause(): void {
+    if (this.paused || this.session.phase !== 'playing') return;
+    this.paused = true;
+    this.input.enabled = false;
+    this.input.release();
+    this.audio?.setPaused(true);
+    this.hud.setMarker(false, 0, 0, 0, false, false, 0);
+  }
+
+  resume(): void {
+    if (!this.paused) return;
+    this.paused = false;
+    this.slow = Math.max(this.slow, 0.6);
+    this.input.release();
+    this.input.enabled = true;
+    this.audio?.setPaused(false);
+  }
+
   quit(): void {
+    this.paused = false;
+    this.audio?.setPaused(false);
     this.input.enabled = false;
     this.input.release();
     if (this.session.phase !== 'idle') this.session.stop();
@@ -126,7 +150,8 @@ export class Director {
   }
 
   step(dt: number): void {
-    // Gerak lambat sesaat setelah ikatan mengunci atau tangkisan tepat.
+    if (this.paused) return;
+    // Gerak lambat sesaat setelah ikatan mengunci, tangkisan tepat, atau lanjut dari jeda.
     this.slow = Math.max(0, this.slow - dt);
     const k = this.slow > 0 && !this.store.current.reducedMotion ? 0.35 : 1;
     const c = this.input.sample();
@@ -136,9 +161,11 @@ export class Director {
 
   frame(alpha: number, dt: number): void {
     const s = this.session;
-    this.lightning(dt);
-    this.engine.render(alpha, dt);
-    if (s.phase !== 'idle') {
+    if (this.input.pollStart() && s.phase === 'playing') this.onPauseRequest?.();
+    const renderDt = this.paused ? 0 : dt;
+    this.lightning(renderDt);
+    this.engine.render(alpha, renderDt);
+    if (s.phase !== 'idle' && !this.paused) {
       this.hud.update(s, dt);
       this.updateMarker();
     } else {

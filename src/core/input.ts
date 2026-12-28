@@ -37,6 +37,7 @@ export class InputController {
   private lastTap = -1e9;
   private padDash = false;
   private padGuard = false;
+  private padStart = false;
 
   constructor(target: HTMLElement) {
     addEventListener('keydown', this.onKeyDown);
@@ -56,6 +57,15 @@ export class InputController {
     this.stickX = this.stickY = this.mouseX = this.mouseY = 0;
     this.dashQueued = this.guardQueued = false;
   };
+
+  /** Mendeteksi tekan baru tombol Start gamepad (tetap aktif saat jeda). */
+  pollStart(): boolean {
+    const pad = typeof navigator.getGamepads === 'function' ? navigator.getGamepads().find((p) => p?.connected) : null;
+    const pressed = pad?.buttons[9]?.pressed ?? false;
+    const edge = pressed && !this.padStart;
+    this.padStart = pressed;
+    return edge;
+  }
 
   /** Dipanggil sekali per langkah simulasi. Dash dan guard hanya aktif satu langkah. */
   sample(): ControlState {
