@@ -11,6 +11,8 @@ export class Autopilot {
     const f = s.flight;
     const c = s.campaign;
     out.boost = out.dash = out.guard = false;
+    out.gust = false;
+    out.blaze = false;
 
     if (c.stage === 'gates') {
       this.to.copy(c.gatePos).sub(f.position);
@@ -82,7 +84,10 @@ export class Autopilot {
     const wantPitch = Math.asin(Math.max(-1, Math.min(1, this.to.y / Math.max(dist, 1))));
     out.x = Math.max(-1, Math.min(1, dy * 2));
     out.y = Math.max(-1, Math.min(1, (wantPitch - f.pitch) * 2.5));
-    if (k && dist < 40 && vortex.phase === 'idle') out.boost = true;
+    if (k && dist < 40 && vortex.phase === 'idle') {
+      out.boost = true;
+      if (s.skills.blazeReady) out.blaze = true;
+    }
     for (const b of s.fireballs.items) {
       if (b.active && !b.returned && b.position.distanceTo(f.position) < 9) out.guard = true;
     }

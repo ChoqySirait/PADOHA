@@ -1,6 +1,6 @@
 import { Vector3 } from 'three';
 import { ACTS, ActId, DIFFICULTIES, Difficulty, GATE_WIND_BONUS } from '../config/acts';
-import { DRAGON, FLIGHT, KNOT_SEGMENTS, KNOT_TURNS, MAX_FEATHERS, ORBIT } from '../config/tuning';
+import { DRAGON, FLIGHT, KNOT_SEGMENTS, KNOT_TURNS, MAX_FEATHERS, ORBIT, SKILLS } from '../config/tuning';
 import { ISLAND, ROCKS } from '../config/world';
 import { ControlState } from '../core/input';
 import { AttackKind, AttackManager } from './attacks';
@@ -8,6 +8,7 @@ import { Campaign } from './campaign';
 import { DragonMotion, DragonState } from './dragon-motion';
 import { Fireball, FireballHit, FireballPool } from './fireballs';
 import { Flight, OrbitAssist, OrbitTarget } from './flight';
+import { SkillsManager } from './skills';
 import { waveHeight } from './waves';
 import { WindingTracker } from './winding';
 
@@ -33,6 +34,9 @@ export interface SessionEvents {
   hornPrompt?(): void;
   hornStrike?(at: Vector3): void;
   actFailed?(act: ActId): void;
+  gust?(origin: Vector3): void;
+  blaze?(): void;
+  nearMiss?(kind: 'fire' | 'tail' | 'gap' | 'arch'): void;
 }
 
 export interface Knot extends OrbitTarget {
@@ -55,6 +59,7 @@ export class Session {
   readonly fireballs = new FireballPool();
   readonly attacks: AttackManager;
   readonly campaign = new Campaign();
+  readonly skills = new SkillsManager();
   readonly knots: Knot[];
   phase: SessionPhase = 'idle';
   feathers: number = MAX_FEATHERS;
@@ -80,6 +85,11 @@ export class Session {
       tailSweep: (at) => events.tailSweep?.(at),
       vortexStart: (at) => events.vortexStart?.(at),
       playerHit: () => this.damagePlayer(),
+      tailNearMiss: () => {
+        this.skills.addBlaze(SKILLS.blazeNearMiss);
+        this.campaign.stats.nearMisses += 1;
+        this.events.nearMiss?.('tail');
+      },
     });
     this.dragon = new DragonMotion({
       enter: (s) => events.dragon(s),
@@ -155,6 +165,7 @@ export class Session {
     this.dragon.finalStagger = false;
     this.dragon.calmSink = 0;
     this.dragon.allowRise = cfg.allowRise;
+    this.skills.reset(act >= 2, act >= 2);
     this.applyKnotSpecs(cfg.knots);
     if (act === 1) {
       this.dragon.setState('swim');
@@ -179,6 +190,7 @@ export class Session {
     this.dragon.finalStagger = false;
     this.dragon.calmSink = 0;
     this.campaign.configure(null, 'normal', true);
+    this.skills.reset(false, false);
     this.configurePracticeKnots();
     this.dragon.setState('pose');
     this.setPhase('idle');
@@ -201,7 +213,25 @@ export class Session {
     this.invulnerable = Math.max(0, this.invulnerable - dt);
     this.active = this.nearestKnot();
     const wasDashing = this.flight.dashing;
-    this.flight.step(dt, input, this.time, this.storm, this.active, this.assist);
+    if (input.gust && this.skills.tryGust(this.flight)) {
+      this.events.gust?.(this.skills.gustOrigin);
+    }
+    if (input.blaze && this.skills.tryBlaze()) {
+      this.events.blaze?.();
+    }
+    this.skills.step(dt, this.flight);
+    if (this.skills.gustActive) {
+      for (const f of this.fireballs.items) {
+        if (f.active && !f.returned && f.position.distanceTo(this.skills.gustOrigin) <= this.skills.gustRadius) {
+          f.active = false;
+          this.events.fireball('water', f);
+        }
+      }
+      // Hembusan mendorong burung sedikit ke atas supaya terasa bertenaga.
+      if (this.skills.gustTimer < 0.2) this.flight.position.y += SKILLS.gustLift * dt;
+    }
+    const speedScale = this.skills.blazeActive ? SKILLS.blazeSpeedScale : 1;
+    this.flight.step(dt, input, this.time, this.storm, this.active, this.assist, speedScale);
     if (this.flight.dashing && !wasDashing) this.events.dash();
     this.velocity.subVectors(this.flight.position, this.flight.previous).divideScalar(dt);
     this.collideBody();
@@ -245,22 +275,29 @@ export class Session {
       return;
     }
 
+    const dodging = this.flight.dashing || this.invulnerable > 0 || this.skills.blazeActive;
     this.attacks.step(
       dt, this.time, this.storm, this.boundCount, this.dragon, this.flight,
-      this.flight.dashing || this.invulnerable > 0,
+      dodging,
     );
     if (this.phase !== 'playing') return;
 
+    const windMult = this.skills.blazeActive ? SKILLS.blazeWindMult : 1;
     for (const k of this.knots) {
       if (!k.enabled || k.bound) continue;
-      if (k.active) k.progress = k.tracker.update(this.flight.position, k.center, k.axis, dt);
+      if (k.active) k.progress = k.tracker.update(this.flight.position, k.center, k.axis, dt, windMult);
       else if (k.progress > 0) k.progress = k.tracker.decay(dt);
       if (k.progress >= 1) this.bind(k);
     }
     this.dragon.grip = this.flight.orbiting && this.active && this.active.progress > 0.08 ? 1 : 0;
     this.fireballs.step(
       dt, this.time, this.storm, this.flight.position, this.flight.guarding,
-      this.flight.dashing || this.invulnerable > 0, this.dragon.points[0]!, this.onFireball,
+      dodging, this.dragon.points[0]!, this.onFireball,
+      this.flight.guardLeft, () => {
+        this.skills.addBlaze(SKILLS.blazeNearMiss);
+        this.campaign.stats.nearMisses += 1;
+        this.events.nearMiss?.('fire');
+      },
     );
   }
 
@@ -280,6 +317,7 @@ export class Session {
     this.dragon.finalStagger = false;
     this.dragon.calmSink = 0;
     this.dragon.allowRise = true;
+    this.skills.reset(false, false);
     this.configurePracticeKnots();
     this.dragon.setState('sink');
     this.updateKnots(0);
@@ -335,6 +373,7 @@ export class Session {
     }
     this.dragon.bound = n;
     if (n === 2) this.feathers = Math.min(this.maxFeathers, this.feathers + 1);
+    this.skills.addBlaze(SKILLS.blazeBind);
     this.events.bound(n, k.center);
     if (n >= this.enabledKnotCount) {
       this.fireballs.clear();
@@ -370,7 +409,16 @@ export class Session {
 
   private readonly onFireball = (kind: FireballHit, f: Fireball): void => {
     this.events.fireball(kind, f);
-    if (kind === 'dragon') this.dragon.stun();
+    if (kind === 'guard') {
+      if (f.perfect) {
+        this.campaign.stats.perfectParries += 1;
+        this.skills.addBlaze(SKILLS.blazePerfectGuard);
+      } else {
+        this.skills.addBlaze(SKILLS.blazeNormalGuard);
+      }
+      return;
+    }
+    if (kind === 'dragon') this.dragon.stun(f.perfect ? SKILLS.perfectStunScale : 1);
     if (kind !== 'player') return;
     this.damagePlayer();
   };

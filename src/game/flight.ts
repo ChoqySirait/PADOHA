@@ -77,6 +77,7 @@ export class Flight {
     storm: number,
     orbit: OrbitTarget | null,
     assist: OrbitAssist = DEFAULT_ASSIST,
+    speedScale = 1,
   ): void {
     this.previous.copy(this.position);
     this.sx += (input.x - this.sx) * damp(FLIGHT.inputDamp, dt);
@@ -108,7 +109,7 @@ export class Flight {
     }
     this.updateForward();
 
-    const goal = this.orbiting ? ORBIT.speed : this.boosting ? FLIGHT.boost : FLIGHT.cruise - this.pitch * 7;
+    const goal = (this.orbiting ? ORBIT.speed : this.boosting ? FLIGHT.boost : FLIGHT.cruise - this.pitch * 7) * speedScale;
     this.speed = approach(this.speed, goal, (goal > this.speed ? FLIGHT.accel : FLIGHT.brake) * dt);
 
     // Lesat dihitung dari sisa waktu agar jaraknya sama di semua laju frame.

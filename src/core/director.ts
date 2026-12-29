@@ -1,5 +1,6 @@
 import { Vector3 } from 'three';
 import { ACTS, ActId, Difficulty, RETRY_FADE_SECONDS } from '../config/acts';
+import { SKILLS } from '../config/tuning';
 import { Autopilot } from '../game/autopilot';
 import { Session } from '../game/session';
 import { RenderEngine } from '../render/engine';
@@ -65,8 +66,8 @@ export class Director {
       fireball: (kind, f) => {
         this.engine.effects.fireballHit(kind, f.position);
         if (kind === 'guard') {
-          this.sound('guard', f.position);
-          this.slow = Math.max(this.slow, 0.16);
+          this.sound('guard', f.position, f.perfect ? 1.25 : 1);
+          this.slow = Math.max(this.slow, f.perfect ? SKILLS.perfectSlowSeconds : 0.16);
         } else if (kind === 'water') {
           this.sound('splash', f.position);
           this.sound('boom', f.position, 0.4);
@@ -86,6 +87,14 @@ export class Director {
         this.slow = 0.55;
       },
       dash: () => this.audio?.play('dash'),
+      gust: (origin) => {
+        this.engine.effects.gustWave(origin);
+        this.audio?.play('sweep', 0, 0, 0.9);
+      },
+      blaze: () => {
+        this.engine.effects.gateBurst(this.session.flight.position);
+        this.audio?.play('bound', 0, 0, 0.65);
+      },
       bump: (at) => {
         this.sound('bump', at);
         this.engine.effects.shake = Math.max(this.engine.effects.shake, 0.4);

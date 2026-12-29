@@ -22,6 +22,7 @@ export interface TailState {
   angle: number;
   blend: number;
   hit: boolean;
+  nearMissed: boolean;
 }
 
 export interface VortexState {
@@ -38,6 +39,7 @@ export interface AttackEvents {
   tailSweep(at: Vector3): void;
   vortexStart(at: Vector3): void;
   playerHit(): void;
+  tailNearMiss?(): void;
 }
 
 const SEQ_0: readonly AttackKind[] = ['fire', 'fire', 'quake'];
@@ -59,7 +61,7 @@ function bodyRadiusAt(u: number): number {
  */
 export class AttackManager {
   readonly quake: QuakeState = { active: false, x: 0, z: 0, radius: 0, hit: false };
-  readonly tail: TailState = { phase: 'idle', clock: 0, waitClock: 0, baseAngle: 0, angle: 0, blend: 0, hit: false };
+  readonly tail: TailState = { phase: 'idle', clock: 0, waitClock: 0, baseAngle: 0, angle: 0, blend: 0, hit: false, nearMissed: false };
   readonly vortex: VortexState = { phase: 'idle', clock: 0, x: 0, z: 0, hit: false };
   current: AttackKind = 'fire';
   allowVortex = true;
@@ -254,6 +256,7 @@ export class AttackManager {
         this.tail.phase = 'telegraph';
         this.tail.clock = 0;
         this.tail.hit = false;
+        this.tail.nearMissed = false;
         this.tail.baseAngle = Math.atan2(flight.position.z - base.z, flight.position.x - base.x) - ATTACKS.tailSweep * 0.5;
         this.tail.angle = this.tail.baseAngle;
         this.events.hint('tail');
@@ -282,10 +285,15 @@ export class AttackManager {
         const idx = ATTACKS.tailBase + i;
         if (idx >= DRAGON.segments) break;
         const r = bodyRadiusAt(idx / (DRAGON.segments - 1)) + ATTACKS.tailHitPad;
-        if (flight.position.distanceTo(dragon.points[idx]!) < r) {
+        const d = flight.position.distanceTo(dragon.points[idx]!);
+        if (d < r) {
           this.tail.hit = true;
           this.events.playerHit();
           break;
+        }
+        if (!this.tail.nearMissed && d < r + 4) {
+          this.tail.nearMissed = true;
+          this.events.tailNearMiss?.();
         }
       }
     }

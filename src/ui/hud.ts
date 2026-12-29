@@ -1,4 +1,4 @@
-import { FLIGHT, MAX_FEATHERS } from '../config/tuning';
+import { FLIGHT, MAX_FEATHERS, SKILLS } from '../config/tuning';
 import { HudCopy } from '../core/i18n';
 import { Session } from '../game/session';
 
@@ -10,11 +10,21 @@ const el = (cls: string, parent: HTMLElement, tag = 'div'): HTMLElement => {
 };
 
 const FEATHER = '<svg viewBox="0 0 12 34" aria-hidden="true"><path d="M6 1C10 8 11 17 7 25L6.4 33H5.6L5 25C1 17 2 8 6 1Z"/></svg>';
+const GUST_ICON = '<svg viewBox="0 0 36 36" aria-hidden="true"><circle class="skill-track" cx="18" cy="18" r="15"/><circle class="skill-arc" cx="18" cy="18" r="15"/><path class="skill-glyph" d="M10 15h11a3 3 0 1 0-3-3M9 20h14a3 3 0 1 1-3 3M12 24h6"/></svg>';
+const BLAZE_ICON = '<svg viewBox="0 0 36 36" aria-hidden="true"><circle class="skill-track" cx="18" cy="18" r="15"/><circle class="skill-arc" cx="18" cy="18" r="15"/><path class="skill-glyph" d="M18 9c2.5 4.2 6 6.8 6 11a6 6 0 1 1-12 0c0-2.6 1.5-4.7 3-6.5.2 2 1.2 3 2.5 3.3-.6-2.8 0-5.4.5-7.8Z"/></svg>';
+const ARC_LEN = 2 * Math.PI * 15;
 
 /** HUD tipis: bulu, Angin, jumlah ikatan, satu petunjuk, dan layar akhir. */
 export class Hud {
   readonly element = document.createElement('div');
   private readonly feathers: HTMLElement[] = [];
+  private readonly skillsRow: HTMLElement;
+  private readonly gustChip: HTMLElement;
+  private readonly gustArc: SVGCircleElement;
+  private readonly gustKey: HTMLElement;
+  private readonly blazeChip: HTMLElement;
+  private readonly blazeArc: SVGCircleElement;
+  private readonly blazeKey: HTMLElement;
   private readonly wind: HTMLElement;
   private readonly windWrap: HTMLElement;
   private readonly knots: HTMLElement[] = [];
@@ -51,6 +61,18 @@ export class Hud {
     this.element.className = 'hud';
     this.vignette = el('hud-hurt', this.element);
     const left = el('hud-left', this.element);
+    this.skillsRow = el('hud-skills', left);
+    this.gustChip = el('hud-skill', this.skillsRow);
+    this.gustChip.innerHTML = GUST_ICON;
+    this.gustArc = this.gustChip.querySelector('.skill-arc') as SVGCircleElement;
+    this.gustKey = el('hud-skill-key', this.gustChip, 'span');
+    this.gustKey.textContent = 'Q';
+    this.blazeChip = el('hud-skill', this.skillsRow);
+    this.blazeChip.innerHTML = BLAZE_ICON;
+    this.blazeArc = this.blazeChip.querySelector('.skill-arc') as SVGCircleElement;
+    this.blazeKey = el('hud-skill-key', this.blazeChip, 'span');
+    this.blazeKey.textContent = 'R';
+    this.gustArc.style.strokeDasharray = this.blazeArc.style.strokeDasharray = `${ARC_LEN.toFixed(2)}`;
     const row = el('hud-feathers', left);
     for (let i = 0; i < MAX_FEATHERS; i++) {
       const f = el('hud-feather', row, 'span');
@@ -161,6 +183,20 @@ export class Hud {
       e.style.display = i < s.maxFeathers ? '' : 'none';
       e.classList.toggle('is-lost', i >= s.feathers);
     });
+    this.gustChip.style.display = s.skills.gustUnlocked ? '' : 'none';
+    this.blazeChip.style.display = s.skills.blazeUnlocked ? '' : 'none';
+    if (s.skills.gustUnlocked) {
+      const ready = s.skills.gustCooldown <= 0 && f.wind >= SKILLS.gustWindCost;
+      const frac = 1 - s.skills.gustCooldown / SKILLS.gustCooldown;
+      this.gustArc.style.strokeDashoffset = `${(ARC_LEN * (1 - Math.max(0, Math.min(1, frac)))).toFixed(2)}`;
+      this.gustChip.classList.toggle('is-ready', ready);
+    }
+    if (s.skills.blazeUnlocked) {
+      const frac = s.skills.blazeActive ? s.skills.blazeLeft / SKILLS.blazeDuration : s.skills.blaze / SKILLS.blazeMax;
+      this.blazeArc.style.strokeDashoffset = `${(ARC_LEN * (1 - Math.max(0, Math.min(1, frac)))).toFixed(2)}`;
+      this.blazeChip.classList.toggle('is-ready', s.skills.blazeReady);
+      this.blazeChip.classList.toggle('is-active', s.skills.blazeActive);
+    }
     this.wind.style.transform = `scaleX(${(f.wind / FLIGHT.windMax).toFixed(3)})`;
     this.windWrap.classList.toggle('is-busy', f.wind < FLIGHT.windMax - 1);
     this.windWrap.classList.toggle('is-fast', f.skimming);

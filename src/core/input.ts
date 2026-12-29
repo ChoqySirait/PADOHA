@@ -6,6 +6,8 @@ export interface ControlState {
   boost: boolean;
   dash: boolean;
   guard: boolean;
+  gust?: boolean;
+  blaze?: boolean;
 }
 
 const DEAD = 0.05;
@@ -28,6 +30,8 @@ export class InputController {
   private mouseBoost = false;
   private dashQueued = false;
   private guardQueued = false;
+  private gustQueued = false;
+  private blazeQueued = false;
   private stickId = -1;
   private stickX = 0;
   private stickY = 0;
@@ -37,6 +41,8 @@ export class InputController {
   private lastTap = -1e9;
   private padDash = false;
   private padGuard = false;
+  private padGust = false;
+  private padBlaze = false;
   private padStart = false;
 
   constructor(target: HTMLElement) {
@@ -55,7 +61,7 @@ export class InputController {
     this.mouseBoost = false;
     this.stickId = this.touchBoostId = -1;
     this.stickX = this.stickY = this.mouseX = this.mouseY = 0;
-    this.dashQueued = this.guardQueued = false;
+    this.dashQueued = this.guardQueued = this.gustQueued = this.blazeQueued = false;
   };
 
   /** Mendeteksi tekan baru tombol Start gamepad (tetap aktif saat jeda). */
@@ -72,7 +78,7 @@ export class InputController {
     const s = this.state;
     if (!this.enabled) {
       s.x = s.y = 0;
-      s.boost = s.dash = s.guard = false;
+      s.boost = s.dash = s.guard = s.gust = s.blaze = false;
       return s;
     }
     const k = (a: string, b: string): number => (this.keys.has(a) || this.keys.has(b) ? 1 : 0);
@@ -94,18 +100,26 @@ export class InputController {
       }
       boost ||= (pad.buttons[7]?.value ?? 0) > 0.3;
       const dash = pad.buttons[0]?.pressed ?? false;
+      const blaze = pad.buttons[1]?.pressed ?? false;
       const guard = pad.buttons[2]?.pressed ?? false;
+      const gust = pad.buttons[3]?.pressed ?? false;
       this.dashQueued ||= dash && !this.padDash;
       this.guardQueued ||= guard && !this.padGuard;
+      this.gustQueued ||= gust && !this.padGust;
+      this.blazeQueued ||= blaze && !this.padBlaze;
       this.padDash = dash;
       this.padGuard = guard;
+      this.padGust = gust;
+      this.padBlaze = blaze;
     }
     s.x = Math.max(-1, Math.min(1, x * this.sensitivity));
     s.y = Math.max(-1, Math.min(1, y * this.sensitivity)) * (this.invertY ? -1 : 1);
     s.boost = boost;
     s.dash = this.dashQueued;
     s.guard = this.guardQueued;
-    this.dashQueued = this.guardQueued = false;
+    s.gust = this.gustQueued;
+    s.blaze = this.blazeQueued;
+    this.dashQueued = this.guardQueued = this.gustQueued = this.blazeQueued = false;
     return s;
   }
 
@@ -116,6 +130,8 @@ export class InputController {
     this.keys.add(e.code);
     if (e.code === 'Space') this.dashQueued = true;
     if (e.code === 'KeyE') this.guardQueued = true;
+    if (e.code === 'KeyQ') this.gustQueued = true;
+    if (e.code === 'KeyR') this.blazeQueued = true;
   };
 
   private readonly onKeyUp = (e: KeyboardEvent): void => {

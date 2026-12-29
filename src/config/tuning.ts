@@ -54,3 +54,25 @@ export const KNOT_SEGMENTS = [17, 61, 108, 8] as const;
 /** Lilitan yang dibutuhkan ikatan pertama, kedua, dan ketiga. */
 export const KNOT_TURNS = [2, 3, 4] as const;
 export const MAX_FEATHERS = 5;
+
+export const SKILLS = {
+  perfectGuardLeft: 0.18,
+  perfectReturnScale: 1.5,
+  perfectStunScale: 1.5,
+  perfectSlowSeconds: 0.2,
+  gustWindCost: 35,
+  gustCooldown: 6,
+  gustRadius: 30,
+  gustDuration: 0.35,
+  gustLift: 9,
+  blazeMax: 100,
+  blazeDuration: 7,
+  blazeSpeedScale: 1.25,
+  blazeWindMult: 2,
+  blazePerfectGuard: 25,
+  blazeNormalGuard: 12,
+  blazeNearMiss: 8,
+  blazeBind: 30,
+  blazeSkimPerSec: 2,
+  nearMissRadius: 4,
+} as const;

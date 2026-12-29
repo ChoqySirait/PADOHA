@@ -41,9 +41,11 @@ export class CampaignGates {
   private readonly activeMat = ringMaterial('gold', 0.4);
   private readonly nextMat = ringMaterial('gold', 0.0);
   private readonly hornMat = ringMaterial('white', 1.0);
+  private readonly gustMat = ringMaterial('white', 0.2);
   private readonly activeMesh: Mesh;
   private readonly nextMesh: Mesh;
   private readonly hornMesh: Mesh;
+  private readonly gustMesh: Mesh;
   private readonly q = new Quaternion();
   private readonly toCam = new Vector3();
 
@@ -51,7 +53,8 @@ export class CampaignGates {
     this.activeMesh = new Mesh(this.gateGeo, this.activeMat);
     this.nextMesh = new Mesh(this.gateGeo, this.nextMat);
     this.hornMesh = new Mesh(this.gateGeo, this.hornMat);
-    for (const m of [this.activeMesh, this.nextMesh, this.hornMesh]) {
+    this.gustMesh = new Mesh(this.gateGeo, this.gustMat);
+    for (const m of [this.activeMesh, this.nextMesh, this.hornMesh, this.gustMesh]) {
       m.frustumCulled = false;
       m.visible = false;
       scene.add(m);
@@ -104,13 +107,25 @@ export class CampaignGates {
       const pulse = 1 + Math.sin(s.time * 5.0) * 0.08;
       this.hornMesh.scale.setScalar(HORN_TARGET_RADIUS * 0.8 * pulse);
     }
+
+    const gActive = s.skills.gustActive;
+    this.gustMesh.visible = gActive;
+    if (gActive) {
+      const k = Math.max(0, 1 - s.skills.gustRadius / 30);
+      this.gustMat.uniforms.uAlpha!.value = 0.85 * k;
+      this.gustMat.uniforms.uTime!.value = s.time;
+      this.gustMesh.position.copy(s.skills.gustOrigin);
+      this.gustMesh.rotation.set(Math.PI / 2, 0, 0);
+      this.gustMesh.scale.setScalar(Math.max(0.5, s.skills.gustRadius));
+    }
   }
 
   dispose(): void {
-    this.scene.remove(this.activeMesh, this.nextMesh, this.hornMesh);
+    this.scene.remove(this.activeMesh, this.nextMesh, this.hornMesh, this.gustMesh);
     this.gateGeo.dispose();
     this.activeMat.dispose();
     this.nextMat.dispose();
     this.hornMat.dispose();
+    this.gustMat.dispose();
   }
 }

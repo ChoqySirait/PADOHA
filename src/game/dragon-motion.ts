@@ -47,6 +47,7 @@ export class DragonMotion {
   private clock = 0;
   private shots = 0;
   private droop = 0;
+  private stunDuration: number = DRAGON.stunTime;
   private recoil = 0;
   private slamLift = 0;
   private slamDip = 0;
@@ -69,8 +70,11 @@ export class DragonMotion {
   }
 
   /** Dipakai saat bola api yang dipantulkan mengenai kepala. */
-  stun(): void {
-    if (this.lift > 0.5 && this.state !== 'calm') this.setState('stun');
+  stun(durationScale = 1): void {
+    if (this.lift > 0.5 && this.state !== 'calm') {
+      this.stunDuration = DRAGON.stunTime * durationScale;
+      this.setState('stun');
+    }
   }
 
   get exposed(): boolean {
@@ -177,7 +181,7 @@ export class DragonMotion {
         }
         break;
       case 'stun':
-        if (c > DRAGON.stunTime) this.setState('sink');
+        if (c > this.stunDuration) this.setState('sink');
         break;
       case 'sink':
         if (c > DRAGON.sinkTime) this.setState('swim');

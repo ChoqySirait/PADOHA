@@ -84,6 +84,19 @@ export class Effects {
     }
   }
 
+  gustWave(at: Vector3): void {
+    const n = this.field.scaled(56);
+    for (let i = 0; i < n; i++) {
+      const a = (i / Math.max(1, n)) * Math.PI * 2;
+      const spd = 48 + this.r() * 16;
+      this.put(at.x, at.y, at.z, Math.cos(a) * spd, (this.r() - 0.5) * 5, Math.sin(a) * spd, {
+        life: 0.38 + this.r() * 0.22, size: 0.22 + this.r() * 0.24, r: 1.5, g: 1.4, b: 1.25, alpha: 0.55, glow: 0.7, drag: 2.2, streak: 0.9, round: 1,
+      });
+    }
+    if (at.y < 14) this.splash(at.x, at.z, 1.3);
+    this.shake = Math.max(this.shake, 0.22);
+  }
+
   islandShore(dt: number, shoreRadius: number): void {
     if (shoreRadius <= 2) return;
     this.every('pulau', 0.08, dt, () => {
@@ -285,9 +298,15 @@ export class Effects {
       });
     }
     const fast = f.boosting || f.dashing;
-    this.every('bulu', fast ? 0.018 : 0.07, dt, () => {
-      this.put(p.x - f.forward.x + this.s() * 0.5, p.y + this.s() * 0.3, p.z - f.forward.z + this.s() * 0.5, f.forward.x * 5 + this.s(), this.s(), f.forward.z * 5 + this.s(), {
-        life: 0.9 + this.r() * 0.8, size: 0.1 + this.r() * 0.13, r: 4, g: 2.1, b: 0.6, glow: 1, drag: 1, round: 1, gravity: 0.6,
+    this.every('bulu', s.skills.blazeActive ? 0.008 : fast ? 0.018 : 0.07, dt, () => {
+      const spread = s.skills.blazeActive ? 1.2 : 0.5;
+      this.put(p.x - f.forward.x + this.s() * spread, p.y + this.s() * (s.skills.blazeActive ? 0.9 : 0.3), p.z - f.forward.z + this.s() * spread, f.forward.x * 5 + this.s(), this.s(), f.forward.z * 5 + this.s(), {
+        life: s.skills.blazeActive ? 1.1 + this.r() * 0.6 : 0.9 + this.r() * 0.8,
+        size: s.skills.blazeActive ? 0.16 + this.r() * 0.18 : 0.1 + this.r() * 0.13,
+        r: s.skills.blazeActive ? 5.2 : 4,
+        g: s.skills.blazeActive ? 2.8 : 2.1,
+        b: s.skills.blazeActive ? 0.75 : 0.6,
+        glow: 1, drag: 1, round: 1, gravity: 0.4,
       });
     });
     if (fast) {

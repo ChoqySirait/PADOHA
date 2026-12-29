@@ -220,14 +220,15 @@ export class SwallowAndRibbon {
       this.path.unshift(last.copy(position).addScaledVector(f.forward, -0.9));
     }
     const winding = s.active ? s.active.progress : 0;
-    const power = f.orbiting ? 1.25 + winding : f.boosting || f.dashing ? 0.8 : 0.35;
+    const blaze = s.skills.blazeActive;
+    const power = (f.orbiting ? 1.25 + winding : f.boosting || f.dashing ? 0.8 : 0.35) + (blaze ? 1.1 : 0);
     this.trailMat.uniforms.uPower!.value += (power - this.trailMat.uniforms.uPower!.value) * (1 - Math.exp(-6 * dt));
     for (let i = 0; i < TRAIL; i++) {
       const a = this.path[i]!;
       const b = this.path[Math.min(TRAIL - 1, i + 1)]!;
       this.side.subVectors(b, a).cross(s.active && f.orbiting ? s.active.axis : UP);
       if (this.side.lengthSq() < 1e-6) this.side.set(1, 0, 0);
-      const w = (f.orbiting ? 0.17 : 0.055) * (1 - (i / TRAIL) * 0.6);
+      const w = (f.orbiting ? 0.17 : 0.055) * (blaze ? 1.85 : 1) * (1 - (i / TRAIL) * 0.6);
       this.side.normalize().multiplyScalar(w);
       const o = i * 6;
       this.trail[o] = a.x - this.side.x;

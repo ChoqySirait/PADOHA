@@ -1,5 +1,5 @@
 import { Vector3 } from 'three';
-import { FIREBALL, FLIGHT } from '../config/tuning';
+import { FIREBALL, FLIGHT, SKILLS } from '../config/tuning';
 import { waveHeight } from './waves';
 
 export interface Fireball {
@@ -7,6 +7,8 @@ export interface Fireball {
   readonly velocity: Vector3;
   active: boolean;
   returned: boolean;
+  perfect: boolean;
+  nearMissed: boolean;
   age: number;
 }
 
@@ -14,7 +16,7 @@ export type FireballHit = 'water' | 'player' | 'guard' | 'dragon' | 'fade';
 
 export class FireballPool {
   readonly items: Fireball[] = Array.from({ length: FIREBALL.pool }, () => ({
-    position: new Vector3(), velocity: new Vector3(), active: false, returned: false, age: 0,
+    position: new Vector3(), velocity: new Vector3(), active: false, returned: false, perfect: false, nearMissed: false, age: 0,
   }));
   private readonly dir = new Vector3();
 
@@ -32,6 +34,8 @@ export class FireballPool {
     f.velocity.copy(this.dir).multiplyScalar(FIREBALL.speed);
     f.active = true;
     f.returned = false;
+    f.perfect = false;
+    f.nearMissed = false;
     f.age = 0;
     return f;
   }
@@ -39,12 +43,14 @@ export class FireballPool {
   step(
     dt: number, time: number, storm: number, player: Vector3, guarding: boolean, dodging: boolean,
     head: Vector3, onHit: (kind: FireballHit, f: Fireball) => void,
+    guardLeft = 0,
+    onNearMiss?: (f: Fireball) => void,
   ): void {
     for (const f of this.items) {
       if (!f.active) continue;
       f.age += dt;
       const goal = f.returned ? head : player;
-      const speed = f.returned ? FIREBALL.returnSpeed : FIREBALL.speed;
+      const speed = f.returned ? FIREBALL.returnSpeed * (f.perfect ? SKILLS.perfectReturnScale : 1) : FIREBALL.speed;
       this.dir.subVectors(goal, f.position);
       const dist = this.dir.length();
       this.dir.divideScalar(Math.max(dist, 1e-3)).multiplyScalar(speed);
@@ -60,12 +66,16 @@ export class FireballPool {
       } else if (dist < FIREBALL.radius + (guarding ? 3.4 : 1.1)) {
         if (guarding) {
           f.returned = true;
-          f.velocity.negate();
+          f.perfect = guardLeft > SKILLS.perfectGuardLeft;
+          f.velocity.negate().setLength(FIREBALL.returnSpeed * (f.perfect ? SKILLS.perfectReturnScale : 1));
           onHit('guard', f);
         } else if (!dodging) {
           f.active = false;
           onHit('player', f);
         }
+      } else if (!f.nearMissed && dist < SKILLS.nearMissRadius + FIREBALL.radius && dist >= FIREBALL.radius + 1.1) {
+        f.nearMissed = true;
+        onNearMiss?.(f);
       } else if (f.position.y < waveHeight(f.position.x, f.position.z, time, storm)) {
         f.active = false;
         onHit('water', f);
