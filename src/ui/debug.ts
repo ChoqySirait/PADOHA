@@ -30,8 +30,12 @@ export class DebugOverlay {
     const fields: readonly [string, string][] = [
       ['fps', 'FPS'],
       ['p95', 'p95'],
+      ['sim', 'Sim'],
       ['calls', 'Draw'],
       ['tris', 'Segitiga'],
+      ['particles', 'Partikel'],
+      ['act', 'Babak'],
+      ['attack', 'Serangan'],
       ['preset', 'Preset'],
       ['res', 'Resolusi'],
       ['gpu', 'GPU'],
@@ -60,15 +64,19 @@ export class DebugOverlay {
     parent.append(this.el);
   }
 
-  update(metrics: FrameMetrics, stats: RenderStats, force = false): void {
+  update(metrics: FrameMetrics, stats: RenderStats, actLabel = '-', attackLabel = '-', force = false): void {
     const now = performance.now();
     if (!force && now - this.lastUpdateMs < 200) return;
     this.lastUpdateMs = now;
 
     this.rows.fps!.textContent = metrics.fps > 0 ? metrics.fps.toFixed(1) : '-';
     this.rows.p95!.textContent = metrics.p95Ms > 0 ? `${metrics.p95Ms.toFixed(1)} ms` : '-';
+    this.rows.sim!.textContent = `${metrics.stepMs.toFixed(2)} ms`;
     this.rows.calls!.textContent = `${stats.drawCalls}`;
     this.rows.tris!.textContent = stats.triangles.toLocaleString('id-ID');
+    this.rows.particles!.textContent = `${stats.particleCount}`;
+    this.rows.act!.textContent = actLabel;
+    this.rows.attack!.textContent = attackLabel;
     this.rows.preset!.textContent = stats.effectiveTier;
     this.rows.res!.textContent = `${stats.renderWidth}x${stats.renderHeight} @ ${stats.dpr.toFixed(2)}x`;
     this.rows.gpu!.textContent = stats.gpuName;

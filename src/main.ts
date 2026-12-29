@@ -1,5 +1,6 @@
 import './ui/fonts';
 import './ui/styles.css';
+import { ActId } from './config/acts';
 import { Director } from './core/director';
 import { getCopy } from './core/i18n';
 import { GameLoop } from './core/loop';
@@ -12,6 +13,8 @@ import { DebugOverlay } from './ui/debug';
 const canvas = document.getElementById('c') as HTMLCanvasElement;
 const params = new URLSearchParams(location.search);
 const store = new SettingsStore(params.get('kualitas'));
+const babakRaw = Number(params.get('babak'));
+const startAct: ActId | null = babakRaw === 1 || babakRaw === 2 || babakRaw === 3 || babakRaw === 4 ? babakRaw : null;
 
 if (!isWebGL2Available(canvas)) {
   const msg = document.createElement('div');
@@ -27,7 +30,11 @@ if (!isWebGL2Available(canvas)) {
     render: (alpha, _time, frameMs) => {
       director.frame(alpha, Math.min(frameMs / 1000, 0.05));
       engine.measure(frameMs);
-      debug?.update(loop.getMetrics(), engine.getStats());
+      if (debug) {
+        const s = director.session;
+        const actLabel = s.campaign.act ? `${s.campaign.act} (${s.campaign.stage})` : s.campaign.stage;
+        debug.update(loop.getMetrics(), engine.getStats(), actLabel, s.attacks.current);
+      }
     },
   });
   const engine = new RenderEngine(canvas, store.current, director.session, {
@@ -55,6 +62,10 @@ if (!isWebGL2Available(canvas)) {
     void Promise.all([engine.warmup(), document.fonts.ready]).then(() => {
       loop.start();
       app.finishLoading();
+      if (startAct !== null) {
+        app.setMode('play');
+        director.play(startAct, 'normal');
+      }
     });
   }
 }

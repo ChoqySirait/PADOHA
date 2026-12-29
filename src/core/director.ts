@@ -195,6 +195,7 @@ export class Director {
     document.addEventListener('visibilitychange', () => {
       const ctx = this.audio?.ctx;
       if (ctx instanceof AudioContext) void (document.hidden ? ctx.suspend() : ctx.resume());
+      if (document.hidden && this.session.phase === 'playing' && !this.paused) this.onPauseRequest?.();
     });
   }
 

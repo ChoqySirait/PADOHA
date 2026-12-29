@@ -5,6 +5,7 @@ export interface FrameMetrics {
   readonly fps: number;
   readonly p95Ms: number;
   readonly lastFrameMs: number;
+  readonly stepMs: number;
 }
 
 export interface LoopCallbacks {
@@ -28,6 +29,7 @@ export class GameLoop {
   private frameCursor = 0;
   private frameCount = 0;
   private lastFrameMs = 16.67;
+  private stepMs = 0;
 
   constructor(private readonly callbacks: LoopCallbacks) {
     document.addEventListener('visibilitychange', this.onVisibilityChange);
@@ -58,7 +60,7 @@ export class GameLoop {
 
   getMetrics(): FrameMetrics {
     if (this.frameCount === 0) {
-      return { fps: 0, p95Ms: 0, lastFrameMs: this.lastFrameMs };
+      return { fps: 0, p95Ms: 0, lastFrameMs: this.lastFrameMs, stepMs: this.stepMs };
     }
     let sum = 0;
     for (let i = 0; i < this.frameCount; i++) {
@@ -74,6 +76,7 @@ export class GameLoop {
       fps: avg > 0 ? 1000 / avg : 0,
       p95Ms: slice[p95Index]!,
       lastFrameMs: this.lastFrameMs,
+      stepMs: this.stepMs,
     };
   }
 
@@ -111,7 +114,10 @@ export class GameLoop {
     this.accumulator += clampedFrameMs / 1000;
     let steps = 0;
     while (this.accumulator >= FIXED_DT && steps < MAX_STEPS_PER_FRAME) {
+      const t0 = performance.now();
       this.callbacks.step(FIXED_DT);
+      const dtMs = performance.now() - t0;
+      this.stepMs = this.stepMs === 0 ? dtMs : this.stepMs * 0.9 + dtMs * 0.1;
       this.simTime += FIXED_DT;
       this.accumulator -= FIXED_DT;
       steps += 1;

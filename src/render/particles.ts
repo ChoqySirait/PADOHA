@@ -37,6 +37,7 @@ export class ParticleField {
   private readonly ext: InstancedBufferAttribute;
   private cursor = 0;
   private budget = 1;
+  private liveCount = 0;
 
   constructor(private readonly scene: Scene, shared: SharedUniforms, puff: DataTexture, private readonly capacity: number) {
     this.d = new Float32Array(capacity * STRIDE);
@@ -106,6 +107,10 @@ export class ParticleField {
     scene.add(this.mesh);
   }
 
+  get activeCount(): number {
+    return this.liveCount;
+  }
+
   /** Kepadatan efek 0.25 .. 1 menurut preset. */
   setBudget(v: number): void {
     this.budget = v;
@@ -132,6 +137,7 @@ export class ParticleField {
   update(dt: number, windX: number, windZ: number): void {
     const d = this.d;
     let last = 0;
+    let live = 0;
     for (let i = 0; i < this.capacity; i++) {
       const o = i * STRIDE;
       const life = d[o + 8]!;
@@ -158,9 +164,18 @@ export class ParticleField {
       this.col.setW(i, d[o + 12]! * Math.min(1, u * 9) * (1 - u) * (1 - u * 0.4));
       this.ext.setW(i, age);
       last = i + 1;
+      live += 1;
     }
+    this.liveCount = live;
+    const prevCount = this.geo.instanceCount;
     this.geo.instanceCount = last;
-    this.pos.needsUpdate = this.vel.needsUpdate = this.col.needsUpdate = this.ext.needsUpdate = true;
+    if (last === 0 && prevCount === 0) return;
+    const uploadCount = Math.max(last, prevCount) * 4;
+    for (const attr of [this.pos, this.vel, this.col, this.ext]) {
+      attr.clearUpdateRanges();
+      if (uploadCount > 0) attr.addUpdateRange(0, uploadCount);
+      attr.needsUpdate = true;
+    }
   }
 
   dispose(): void {

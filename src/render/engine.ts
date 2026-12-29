@@ -25,6 +25,7 @@ import { CalderaWater } from './water';
 export interface RenderStats {
   readonly drawCalls: number;
   readonly triangles: number;
+  readonly particleCount: number;
   readonly preset: QualityPreset;
   readonly effectiveTier: string;
   readonly renderWidth: number;
@@ -91,6 +92,8 @@ export class RenderEngine {
   private values: GraphicsPresetValues;
   private dpr = 1;
   private contextLost = false;
+  private frameIndex = 0;
+  private effectiveWaterRefl = true;
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -162,8 +165,16 @@ export class RenderEngine {
 
   async warmup(): Promise<void> {
     this.bird.setVisible(true);
+    this.gates.setWarmup(true);
+    this.shared.uMagma.value = 1;
+    this.rain.update(1);
+    this.land.setRise(0.5);
     await this.renderer.compileAsync(this.scene, this.cameraRig.camera);
     this.render(1, 1 / 60);
+    this.shared.uMagma.value = 0;
+    this.rain.update(0);
+    this.land.setRise(0);
+    this.gates.setWarmup(false);
   }
 
   applySettings(settings: AppSettings): void {
@@ -213,7 +224,16 @@ export class RenderEngine {
     this.effects.update(dt, s, this.dragon, this.cameraRig.camera.position, s.phase === 'playing' || s.phase === 'won');
 
     this.renderer.info.reset();
-    if (this.values.reflections) {
+    this.frameIndex += 1;
+    const isLow = this.values.waterDetail === 'low';
+    const isMed = this.values.waterDetail === 'medium';
+    const wantRefl = this.values.reflections && !(isLow && this.moods.rain > 0.5);
+    if (wantRefl !== this.effectiveWaterRefl) {
+      this.effectiveWaterRefl = wantRefl;
+      this.water.applyDetail(WATER_DETAIL_CONFIG[this.values.waterDetail], wantRefl);
+    }
+    const skipMirror = (isLow || isMed) && this.frameIndex % 2 === 1;
+    if (wantRefl && !skipMirror) {
       this.mirror.render(this.renderer, this.scene, this.cameraRig.camera, this.hidden, this.shared);
     }
     this.post.render(dt);
@@ -235,7 +255,8 @@ export class RenderEngine {
     const info = this.renderer.info;
     const auto = this.settings.preset === 'auto';
     return {
-      drawCalls: info.render.calls, triangles: info.render.triangles, preset: this.settings.preset,
+      drawCalls: info.render.calls, triangles: info.render.triangles, particleCount: this.particles.activeCount,
+      preset: this.settings.preset,
       effectiveTier: auto ? `auto:${this.adaptive.currentStep.label}` : this.settings.preset,
       renderWidth: this.canvas.width, renderHeight: this.canvas.height, dpr: this.dpr, gpuName: this.gpuName,
     };
@@ -288,6 +309,7 @@ export class RenderEngine {
     this.sky.applyOctaves(w.fbmOctaves);
     this.caldera.applyDetail(d.calderaSegments, w.fbmOctaves);
     this.dragon.applyDetail(d);
+    this.effectiveWaterRefl = v.reflections;
     this.water.applyDetail(w, v.reflections);
     this.particles.setBudget(w.particles);
     this.rain.setBudget(w.particles);
