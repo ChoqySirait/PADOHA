@@ -31,7 +31,7 @@ Satu game 3D web berdurasi 8-10 menit yang terasa seperti karya studio kecil. Se
 - Tangani `webglcontextlost`, tab tersembunyi (jeda otomatis), dan browser tanpa WebGL2 (pesan yang jelas).
 
 ## Parameter URL
-`?debug=1` (fps, draw call, preset, GPU), `?seed=7`, `?kualitas=rendah|sedang|tinggi|ultra|otomatis`, `?autopilot=1` (bermain sendiri), `?uji=1` (waktu dimajukan manual lewat `window.padoha`).
+`?debug=1` (fps, draw call, partikel, babak, serangan aktif, waktu sim, preset, GPU), `?babak=1..4` (langsung masuk ke babak), `?seed=7`, `?kualitas=rendah|sedang|tinggi|ultra|otomatis`, `?autopilot=1` (bermain sendiri), `?uji=1` (waktu dimajukan manual lewat `window.padoha`).
 
 ## Mode cepat (berlaku selalu, kecuali pemilik meminta lain)
 - Tulis kode langsung. JANGAN membuka browser, mengambil tangkapan layar, menjalankan dev server, atau menulis tes baru selama pengerjaan.

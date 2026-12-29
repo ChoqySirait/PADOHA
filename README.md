@@ -6,15 +6,32 @@ Game aksi terbang 3D di browser. Kamu adalah burung layang-layang cahaya yang ha
 
 ## Kendali
 
-| Aksi | Keyboard dan mouse | Gamepad | Sentuh |
+| Aksi | Keyboard dan mouse | Gamepad | Sentuh (lanskap) |
 |---|---|---|---|
-| Arah | Mouse atau WASD | Stik kiri | Geser di kiri layar |
-| Boost dan melilit | Tahan klik kiri atau Shift | RT | Tahan di kanan bawah |
-| Lesat | Spasi | A | Ketuk dua kali di kanan bawah |
-| Kibas Sayap | Klik kanan atau E | X | Ketuk di kanan atas |
+| Arah | Mouse atau WASD | Stik kiri | Stik jempol kiri melayang |
+| Boost dan melilit | Tahan klik kiri atau Shift | RT | Tahan tombol Boost |
+| Lesat | Spasi | A | Tombol Lesat |
+| Kibas Sayap | Klik kanan atau E | X | Tombol Kibas |
+| Hembusan | Q | Y | Tombol Hembus (Babak 2+) |
+| Nyala | R | B | Tombol Nyala (Babak 2+) |
 | Jeda | Esc | Start | Tombol Jeda di pojok |
 
-Dekati cincin cahaya di tubuh naga, tahan boost, dan lilit sampai terikat (2, 3, lalu 4 lilitan). Pantulkan bola apinya untuk membuatnya oleng, naik saat gelombang gempa atau sapuan ekor, dan tahan boost untuk lolos dari pusaran.
+## Perjalanan Empat Babak
+
+1. **Turun** — Danau senja tenang. Ikuti tujuh gerbang cahaya untuk mengenal terbang, meluncur rendah, dan celah batu karang.
+2. **Badai** — Hujan deras dan kilat. Ikat tiga titik (2, 3, dan 3 lilitan). Kemampuan **Hembusan** dan **Nyala** terbuka.
+3. **Kaldera** — Malam di atas retakan magma. Ikat empat titik (3, 3, 4, dan 4 lilitan) di tengah hujan api dan pusaran, lalu **Lesat** menembus celah tanduk.
+4. **Daratan** — Cahaya fajar. Pulau hijau bangkit dari danau. Terbanglah bebas dan lihat peringkat bulu emasmu (1-5).
+
+Tersedia tiga tingkat kesulitan saat memilih Mulai baru: **Santai** (8 bulu), **Normal** (5 bulu), dan **Murka** (3 bulu, terbuka setelah tamat). Titik simpan menyimpan babak tertinggi secara lokal.
+
+## Parameter URL
+
+- `?debug=1` — tampilkan FPS, draw call, partikel, babak, serangan aktif, dan waktu simulasi
+- `?babak=1..4` — langsung masuk ke babak tertentu
+- `?seed=7` — benih RNG tetap
+- `?kualitas=rendah|sedang|tinggi|ultra|otomatis` — paksa preset grafis
+- `?autopilot=1` — biarkan burung terbang sendiri
 
 ## Menjalankan
 

@@ -22,46 +22,58 @@ Sumber: https://curioustaxonomy.net/home/FloodMyths/08Sund/batak.html dan https:
 ## 4. Kendali
 | Aksi | Keyboard + mouse | Gamepad | Sentuh (lanskap) |
 |---|---|---|---|
-| Arah | gerak mouse, atau WASD | stik kiri | geser di separuh kiri |
-| Boost | tahan klik kiri / Shift | RT | tahan tombol kanan bawah |
-| Lesat | Spasi | A | ketuk dua kali di kanan |
-| Kibas Sayap | klik kanan / E | X | tombol kanan atas |
+| Arah | gerak mouse, atau WASD | stik kiri | stik jempol kiri melayang |
+| Boost | tahan klik kiri / Shift | RT | tombol Boost kanan bawah |
+| Lesat | Spasi | A | tombol Lesat |
+| Kibas Sayap | klik kanan / E | X | tombol Kibas |
+| Hembusan | Q | Y | tombol Hembus (terbuka Babak 2+) |
+| Nyala | R | B | tombol Nyala (terbuka Babak 2+) |
 | Jeda | Esc | Start | ikon pojok |
 
-Burung selalu maju sendiri. Pilihan "balik sumbu Y" wajib ada. Kendali harus bisa dipahami dalam 10 detik tanpa membaca.
+Burung selalu maju sendiri. Pilihan "balik sumbu Y" wajib ada. Di perangkat sentuh, kendali terlihat jelas, zoom/scroll/tekan-lama dimatikan, dan posisi tegak menampilkan ajakan memutar ponsel sambil menjeda permainan.
 
 ## 5. Angka awal (titik mulai tuning, simpan di `src/config/`)
 **Terbang:** jelajah 26 m/s; boost 46 m/s; percepatan 40 m/s²; belok 110°/s; menukik/naik 80°/s; miring visual sampai 60°. Lesat 90 m/s selama 0,28 s, kebal serangan, jeda 1,2 s.
 
-**Angin (energi 0-100):** boost memakai 22/s; pulih 10/s; saat meluncur kurang dari 1,5 m di atas ombak pulih 30/s dan muncul jejak cipratan.
+**Angin (energi 0-100):** boost memakai 22/s; pulih 10/s; saat meluncur kurang dari 2,6 m di atas ombak pulih 30/s dan muncul jejak cipratan. Melewati gerbang cahaya memberi +25 Angin; "Nyaris!" di celah batu atau bawah lengkung naga memberi +15 Angin.
 
-**Nyawa:** 5 helai bulu; kena serangan = -1 dan kebal 1,2 s; satu bulu pulih hanya saat ikatan kedua berhasil. Habis = ulang dari awal babak, tanpa layar hukuman, kembali bermain dalam 2 detik.
+**Nyawa & tingkat kesulitan:**
+- **Santai:** 8 helai bulu, tanda serangan 40% lebih lama, bantuan orbit lebih kuat.
+- **Normal:** 5 helai bulu, tanda serangan standar.
+- **Murka:** 3 helai bulu, tanda serangan 20% lebih singkat (terbuka setelah tamat satu kali).
 
-**Kibas Sayap:** jendela 0,32 s, jeda 0,6 s. Kena tepat: bola api berbalik dan naga oleng 4,2 s.
+Kena serangan = -1 bulu, terpental 12 m/s selama 0,25 s, hitstop 0,06 s, low-pass audio 700 Hz 0,5 s, dan kebal 1,2 s. Satu bulu pulih saat ikatan kedua berhasil. Habis = memudar 0,6 s lalu mulai lagi dari awal babak yang sama.
 
-**Naga:** 128 ruas, jarak 1,55 m, jari-jari terbesar sekitar 4,3 m, jeda berenang minimal 3 s (`swimMin`). Badan meluncur di lintasan melengkung keluar-masuk air, leher terangkat saat menyerang.
+**Kemampuan pemain:**
+- **Kibas Sayap:** jendela 0,32 s, jeda 0,6 s. Tangkisan tepat (`guardLeft > 0,18`): bola api kembali 1,5x lebih cepat, naga oleng 1,5x lebih lama, gerak lambat 0,2 s, Nyala +25.
+- **Hembusan (Q/Y):** terbuka setelah Babak 1. Biaya 35 Angin, jeda 6 s. Gelombang udara melebar 0–30 m dalam 0,35 s, memadamkan bola api musuh, dan mengangkat burung.
+- **Nyala (R/B):** terbuka di Babak 2. Butuh meter penuh (100). Terisi dari tangkisan tepat (+25), tangkisan biasa (+12), nyaris kena (+8), ikatan (+30), meluncur rendah (+2/s). Aktif 7 s: laju +25%, kebal, lilitan 2x lebih cepat, pita lebih lebar dan terang.
 
-**Ikatan:** tiga titik di leher, lengkung pertama, dan lengkung kedua. Boleh berurutan apa saja. Ikatan pertama butuh 2 lilitan, kedua 3, ketiga 4 (`KNOT_TURNS = [2, 3, 4]`). Selama dililit, laju naga tertahan. Di luar zona atau saat menyelam, progres luruh.
+**Naga:** 128 ruas, jarak 1,55 m, jari-jari terbesar sekitar 4,3 m, jeda berenang minimal 3 s (`swimMin`). Badan diinterpolasi antar-langkah untuk layar 120/144 Hz.
 
-**Bantuan orbit (penting):** pada jarak 9 m dan laju 26 m/s, burung butuh belok sekitar 165°/s, melebihi batas normal 110°/s. Jadi saat berada di zona ikat dan menahan boost: laju dibatasi 30 m/s, batas belok naik ke 240°/s, dan jarak ditarik lembut ke r + 5 m. Pemain tetap merasa mengendalikan, dan melepas boost langsung membebaskan burung.
+**Ikatan:** empat slot ruas di `KNOT_SEGMENTS = [17, 61, 108, 8]`. Babak 2 memakai 3 ikatan (`17, 61, 108` dengan `2, 3, 3` lilitan). Babak 3 memakai 4 ikatan (`8, 18, 61, 108` dengan `3, 3, 4, 4` lilitan; ruas 8 & 18 memakai `halfLength = 6`). Mode latihan (`Session.start` tanpa argumen babak) mempertahankan 3 ikatan lama (`2, 3, 4` lilitan). Pantulan yang mengenai kepala naga membuat ikatan berikutnya butuh 1 lilitan lebih sedikit (minimal 1).
+
+**Bantuan orbit:** saat berada di zona ikat dan menahan boost: laju dibatasi 30 m/s, batas belok naik ke 240°/s (lebih besar di Santai), dan jarak ditarik lembut ke r + 5 m. Setelah ikatan mengunci: hitstop 0,09 s, gerak lambat 0,55 s, dan burung diarahkan mendatar selama 0,5 s.
 
 ## 6. Serangan naga
-| Serangan | Tanda (minimal 0,8 s) | Cara mengatasi |
+| Serangan | Tanda (minimal 0,7 s) | Cara mengatasi |
 |---|---|---|
-| Bola api | leher menarik ke belakang, mulut menyala | pantulkan atau menghindar |
+| Bola api (beruntun, kipas 5 arah, hujan api 8 titik di Babak 3) | leher menarik ke belakang, mulut menyala; hujan api menandai titik jatuh 1,1 s sebelumnya | pantulkan atau menghindar |
 | Sapuan ekor | air bergolak di sekitar pangkal ekor (1,2 s) saat jarak < 55 m | naik atau Lesat |
 | Gelombang gempa | kepala terangkat lalu menghantam air (`slam`, 0,9 s tanda, 0,5 s jatuh) | terbang di atas 6 m |
-| Pusaran (setelah 2 ikatan) | kabut dan percikan berputar 70 m di depan pemain (1 s tanda, 6 s aktif) | tahan boost untuk lolos |
+| Pusaran (Babak 3, setelah 2 ikatan) | kabut dan percikan berputar 70 m di depan pemain (1 s tanda, 6 s aktif) | tahan boost untuk lolos |
 
-Urutan serangan tetap dan berulang (satu serangan aktif di satu waktu): 0 ikatan = api, api, gempa; 1 ikatan = api, sapuan, gempa; 2 ikatan = api, pusaran, sapuan, gempa. Saat oleng, naga nyaris diam: itu waktu terbaik melilit.
+Urutan serangan tetap dan berulang (satu serangan aktif di satu waktu): 0 ikatan = api, api, gempa; 1 ikatan = api, sapuan, gempa; 2+ ikatan = api, (pusaran), sapuan, gempa.
+
+**Amarah & perlawanan:** tiap ikatan mempercepat tanda serangan 8% (batas bawah 0,7 s) dan memangkas jeda berenang 15%. Saat progres lilitan pertama kali melewati 0,55, naga menggeliat, memercikkan bara, dan menembakkan 2 bola api balasan bila leher terangkat (tanpa membatalkan lilitan). Jika 7 s tanpa aksi aktif atau jarak > 150 m saat berenang, laju naga meningkat halus sampai 3x (tanpa teleportasi).
 
 ## 7. Alur (8-10 menit)
-1. **Turun (90 s).** Senja, danau tenang. Pemain belajar terbang, meluncur di atas air, dan boost dengan mengikuti 5 cahaya. Belum ada musuh. Di bawah air sesekali lewat bayangan yang terlalu besar.
-2. **Badai (3 menit).** Naga menyembul; momen "wah" pertama. 3 ikatan. Serangan: bola api, sapuan, gempa. Hujan dan kilat menebal di setiap ikatan.
-3. **Kaldera (3 menit).** Malam, retakan magma menyala dari dasar danau. 4 ikatan, pusaran aktif, naga lebih liar. Ikatan terakhir di leher: Lesat menembus celah tanduk.
-4. **Daratan (40 s).** Naga tenang. Fajar. Pulau hijau naik dari air. Hasil: waktu, bulu tersisa, pantulan, lilitan sempurna. Pilihan: main lagi, Santai/Normal, Tentang.
+1. **Turun (~90 s).** Suasana senja, danau tenang, naga hanya berenang. Tujuh gerbang cahaya (dua lurus, satu tinggi, dua rendah 3 m, satu di antara batu karang, satu melintasi lengkung badan naga). Setelah gerbang ketujuh: naga menyelam, 2 s hening, lalu menyembul dan meraung tanpa menembak.
+2. **Badai (~3 menit).** Hujan dan kilat. 3 ikatan (ruas 17, 61, 108; 2, 3, 3 lilitan). Serangan: api, sapuan, gempa. Hembusan dan Nyala terbuka.
+3. **Kaldera (~3-4 menit).** Malam dan retakan magma. 4 ikatan (ruas 8, 18, 61, 108; 3, 3, 4, 4 lilitan), pusaran dan hujan api aktif, laju renang x1,25, `aimTime` 0,75 s. Setelah 4 ikatan: naga oleng permanen dan sasaran terakhir muncul 9 m di atas kepala — Lesat menembus celah tanduk.
+4. **Daratan (40 s).** Naga tenang lalu tenggelam perlahan. Fajar. Pulau hijau bangkit dari air selama 20 s dengan gemuruh rendah dan buih pantai. Layar hasil menghitung naik 1,2 s (waktu, luka, tangkisan tepat, nyaris kena, lilitan tanpa putus) dengan peringkat 1-5 bulu emas dan rekor per tingkat kesulitan.
 
-Titik simpan di awal setiap babak (localStorage, dengan penanganan jika tidak tersedia).
+Titik simpan (`padoha.progress.v1`) menyimpan babak tertinggi, status tamat, dan rekor terbaik di localStorage (aman jika diblokir). Layar judul menampilkan "Lanjutkan (nama babak)" di atas "Mulai baru".
 
 ## 8. Kondisi naga dibaca dari tubuhnya
 Terikat = cincin emas mengunci ruas itu, bara di sekitarnya padam menjadi abu, geraknya menjadi kaku. Tidak ada bar nyawa bos.
@@ -99,16 +111,18 @@ Kualitas adaptif: ukur 90 frame, turunkan DPR (1,5 -> 1,25 -> 1,0 -> 0,8), lalu 
 Kurangi gerak (ikuti `prefers-reduced-motion`), penggeser guncangan, matikan gerak lambat, tanda serangan tidak hanya lewat warna, ukuran teks minimal 16 px, menu bisa dipakai dengan keyboard, Indonesia dan Inggris.
 
 ## 14. Sengaja tidak dibuat di v1
-Multiplayer, papan skor daring, akun, senjata, toko, peningkatan karakter, level tambahan, mode tak berujung.
+Multiplayer, papan skor daring, akun, senjata, toko, peningkatan karakter, mata uang, level tambahan, mode tak berujung.
 
 ## 15. Status
-| Sudah ada | Belum ada |
+| Sudah ada | Belum diuji langsung |
 |---|---|
-| Terbang, boost, Lesat, Kibas Sayap, Angin, batas arena | Empat babak dengan suasana berbeda |
-| Naga hidup: berenang, mengintai, membidik, menembak, menghantam, oleng, terikat | Titik simpan, tingkat Santai |
-| Tiga ikatan (2, 3, 4 lilitan), penunjuk arah, menu Jeda, menang, kalah, main lagi | Hujan, retakan magma, pulau yang naik |
-| Serangan bola api, gelombang gempa, sapuan ekor, dan pusaran | Suling, tombol sentuh yang terlihat, rilis 1.0 |
-| Pantulan air, buih, riak, percikan, kabut, abu, bara, api, asap, kilat | |
-| Angin, ombak, raungan, api, sapuan, guntur, gong, gendang bertingkat | |
+| Terbang, boost, Lesat, Kibas Sayap, Hembusan, Nyala, tangkisan tepat | Penyetelan rasa main, tampilan, suara, dan FPS di perangkat nyata |
+| Empat babak (Turun 7 gerbang, Badai 3 ikatan, Kaldera 4 ikatan + celah tanduk, Daratan pulau bangkit) | Keseimbangan durasi 8-10 menit per tingkat kesulitan |
+| Bola api (beruntun, kipas 5, hujan api 8), gempa, sapuan ekor, pusaran, amarah & perlawanan lilitan | |
+| Musik prosedural per babak (suling, gendang, bas 96 BPM, akor mayor), efek suara baru, detak jantung, low-pass luka | |
+| Hitstop, terpental, bulu berhamburan, interpolasi 120/144 Hz, kamera lirik bidikan & mendatar pasca-ikat | |
+| Penunjuk arah 2x kontras tinggi, kata singkat dekat burung, layar hasil beranimasi & rekor lokal | |
+| Tiga tingkat kesulitan (Santai, Normal, Murka), titik simpan babak tertinggi | |
+| Kendali sentuh terlihat + ajakan putar layar, optimasi pantulan & upload partikel parsial, warmup shader, `?babak=1..4` | |
 
-Semua angka rasa main ada di `src/config/tuning.ts`. Angka itu lebih baru daripada bagian 5 kalau keduanya berbeda.
+Semua angka rasa main ada di `src/config/tuning.ts` dan `src/config/acts.ts`.
