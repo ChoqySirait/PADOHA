@@ -67,7 +67,7 @@ export class Director {
       fireball: (kind, f) => {
         this.engine.effects.fireballHit(kind, f.position);
         if (kind === 'guard') {
-          this.sound('guard', f.position, f.perfect ? 1.25 : 1);
+          this.sound(f.perfect ? 'perfect' : 'guard', f.position, f.perfect ? 1.15 : 1);
           this.slow = Math.max(this.slow, f.perfect ? SKILLS.perfectSlowSeconds : 0.16);
         } else if (kind === 'dragon') {
           this.engine.effects.headHit(f.position);
@@ -98,34 +98,44 @@ export class Director {
       dash: () => this.audio?.play('dash'),
       gust: (origin) => {
         this.engine.effects.gustWave(origin);
-        this.audio?.play('sweep', 0, 0, 0.9);
+        this.audio?.play('gust');
       },
       blaze: () => {
         this.engine.effects.gateBurst(this.session.flight.position);
-        this.audio?.play('bound', 0, 0, 0.65);
+        this.audio?.play('blaze');
       },
       knotResist: (at) => {
         this.engine.effects.knotResist(at);
         this.sound('growl', at, 1.1);
       },
       nearMiss: () => {
-        this.audio?.play('dash', 0, 0, 0.55);
+        this.audio?.play('nearMiss');
       },
       bump: (at) => {
         this.sound('bump', at);
         this.engine.effects.shake = Math.max(this.engine.effects.shake, 0.4);
+      },
+      rockBump: (at) => {
+        this.sound('rock', at);
+        this.engine.effects.shake = Math.max(this.engine.effects.shake, 0.5);
       },
       actChange: (act) => {
         recordActReached(act);
         const cfg = ACTS[act];
         this.engine?.setMood(cfg.mood, cfg.moodSeconds);
         if (act !== 4) this.engine?.setIslandRise(0);
+        this.audio?.setAct(act);
+        this.audio?.setMusicSilence(false);
+        if (act === 4) this.audio?.playIslandRise();
         const ac = getCopy(this.store.current.locale).acts[act];
         this.hud.showActBanner(ac.name, ac.line);
       },
-      gate: (_idx, at) => {
+      gate: (idx, at) => {
         this.engine.effects.gateBurst(at);
-        this.audio?.play('select');
+        this.audio?.playGate(idx);
+      },
+      act1Silence: (on) => {
+        this.audio?.setMusicSilence(on);
       },
       act1Emerge: () => {
         const d = this.session.dragon;
@@ -221,6 +231,10 @@ export class Director {
     if (this.session.phase !== 'idle') this.session.stop();
     this.engine.setMood('turun', 2);
     this.engine.setIslandRise(0);
+    this.audio?.setAct(0);
+    this.audio?.setBlaze(false);
+    this.audio?.setHeartbeat(false);
+    this.audio?.setMusicSilence(false);
     this.engine.cameraRig.returnToTitle();
     this.hud.show(false);
   }
@@ -285,6 +299,10 @@ export class Director {
       dragonNear: playing ? 1 / (1 + near * 0.05) : 0.35, dragonSpeed: s.dragon.speed,
       rain: this.engine.rainAmount,
     });
+    this.audio.setAct(s.phase === 'idle' ? 0 : (s.campaign.act ?? 2));
+    this.audio.setBlaze(s.skills.blazeActive);
+    this.audio.setHeartbeat(s.phase === 'playing' && s.feathers === 1);
+    this.audio.setMusicSilence(s.campaign.musicSilence);
     this.audio.winding(s.active?.progress ?? 0);
   }
 

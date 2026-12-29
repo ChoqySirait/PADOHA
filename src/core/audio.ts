@@ -1,3 +1,4 @@
+import { ScoreAct, ScorePlayer } from './score';
 import { chime, drum, explosion, fireWhoosh, gong, hiss, noiseBuffer, reverbBuffer, roar, splash, tone, Voice } from './synth';
 
 export interface Ambience {
@@ -18,11 +19,11 @@ export interface Ambience {
 }
 
 export type Sound =
-  | 'roar' | 'growl' | 'shoot' | 'boom' | 'splash' | 'guard' | 'hurt' | 'dash' | 'sweep' | 'bound' | 'bump' | 'flap' | 'thunder' | 'move' | 'select' | 'win';
+  | 'roar' | 'growl' | 'shoot' | 'boom' | 'splash' | 'guard' | 'hurt' | 'dash' | 'sweep' | 'bound' | 'bump' | 'flap' | 'thunder' | 'move' | 'select' | 'win'
+  | 'gust' | 'blaze' | 'perfect' | 'rock' | 'nearMiss';
 
 const SCALE = [0, 2, 3, 7, 8, 12, 14, 15, 19] as const;
 const ROOT = 73.42;
-const BPM = 84;
 
 /** Seluruh bunyi disintesis; tidak ada berkas audio yang diunduh. */
 export class AudioEngine {
@@ -39,8 +40,7 @@ export class AudioEngine {
   private readonly sea: { deep: GainNode; surf: GainNode; rush: GainNode };
   private readonly rain: { drops: GainNode; body: GainNode };
   private readonly pad: { gain: GainNode; filter: BiquadFilterNode };
-  private nextBeat = 0;
-  private beat = 0;
+  private readonly score: ScorePlayer;
   private tension = 0;
   private playing = false;
   private lastStep = 0;
@@ -159,6 +159,35 @@ export class AudioEngine {
       o.start();
     }
     swell(padFilter.frequency, 0.05, 120);
+
+    this.score = new ScorePlayer({
+      ctx, music: this.music, echo: this.echo, noise: this.noise, root: ROOT, scale: SCALE,
+      makeVoice: (gain, pan, wet) => this.voice(gain, pan, wet),
+    });
+  }
+
+  setAct(act: ScoreAct): void {
+    this.score.setAct(act);
+  }
+
+  setBlaze(on: boolean): void {
+    this.score.setBlaze(on);
+  }
+
+  setHeartbeat(on: boolean): void {
+    this.score.setHeartbeat(on);
+  }
+
+  setMusicSilence(on: boolean): void {
+    this.score.setSilence(on);
+  }
+
+  playGate(step: number): void {
+    this.score.playGate(step);
+  }
+
+  playIslandRise(): void {
+    this.score.playIslandRise();
   }
 
   setVolumes(master: number, music: number, effects: number): void {
@@ -250,6 +279,11 @@ export class AudioEngine {
       case 'select':
         chime({ ...v, gain: v.gain * 0.2 }, 587);
         return chime({ ...v, gain: v.gain * 0.16, at: v.at + 0.07 }, 880);
+      case 'gust': return this.score.playGust();
+      case 'blaze': return this.score.playBlaze();
+      case 'perfect': return this.score.playPerfect();
+      case 'rock': return this.score.playRock(pan, distance);
+      case 'nearMiss': return this.score.playNearMiss();
     }
   }
 
@@ -280,30 +314,9 @@ export class AudioEngine {
     return { ctx, out: p, at: ctx.currentTime + 0.005, gain };
   }
 
-  /** Gendang dijadwalkan dengan jam audio agar tempo tidak goyah saat frame turun. */
+  /** Musik dijadwalkan lewat ScorePlayer memakai jam AudioContext. */
   private schedule(now: number): void {
-    const step = 60 / BPM / 2;
-    if (this.nextBeat < now) this.nextBeat = now + 0.06;
-    while (this.nextBeat < now + 0.14) {
-      this.hit(this.beat, this.nextBeat);
-      this.beat = (this.beat + 1) % 32;
-      this.nextBeat += step;
-    }
-  }
-
-  private hit(b: number, at: number): void {
-    const k = this.playing ? this.tension : 0;
-    const bar = b % 16;
-    const d = (freq: number, gain: number, damp: number): void => {
-      drum({ ctx: this.ctx, out: this.music, at, gain }, this.noise.white, freq, damp);
-    };
-    if (b === 0) {
-      gong({ ctx: this.ctx, out: this.music, at, gain: this.playing ? 0.3 : 0.17 }, ROOT, 6);
-    }
-    if (!this.playing) return;
-    if (bar === 0 || bar === 6 || bar === 11) d(ROOT * 1.33, 0.4 + k * 0.3, 0.42);
-    if (k > 0.25 && (bar === 3 || bar === 8 || bar === 13 || bar === 14)) d(ROOT * 2, 0.22 + k * 0.25, 0.22);
-    if (k > 0.55 && b % 2 === 1) d(ROOT * [3, 2.67, 3.56, 4][(b >> 1) % 4]!, 0.12 + k * 0.12, 0.14);
+    this.score.schedule(now, this.playing, this.tension);
   }
 }
 
