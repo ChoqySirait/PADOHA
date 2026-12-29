@@ -1,4 +1,4 @@
-import { ActId } from '../config/acts';
+import { ActId, Difficulty } from '../config/acts';
 import { getCopy } from '../core/i18n';
 import { loadProgress } from '../core/save';
 import { AppSettings, SettingsStore } from '../core/settings';
@@ -35,12 +35,13 @@ export class AppShell {
     this.loading = new LoadingVeil(copy);
 
     this.title = new TitleScreen(copy, {
-      onContinue: (act) => this.startGame(act),
-      onStart: () => this.startGame(1),
+      onContinue: (act) => this.startGame(act, 'normal'),
+      onStartDifficulty: (diff) => this.startGame(1, diff),
       onOpenSettings: () => this.openSettings('title'),
       onOpenAbout: () => this.setMode('about'),
       onToggleFullscreen: () => void this.toggleFullscreen(),
     });
+    this.director.onQuitToTitle = () => this.quitToTitle();
     this.refreshTitleSave();
 
     this.pause = new PauseScreen(copy, {
@@ -133,12 +134,12 @@ export class AppShell {
   private refreshTitleSave(): void {
     const p = loadProgress();
     const copy = getCopy(this.store.current.locale);
-    this.title.setSavedAct(p.highestAct >= 2 ? p.highestAct : null, copy);
+    this.title.setSavedState(p.highestAct >= 2 ? p.highestAct : null, p.completed, copy);
   }
 
-  private startGame(act: ActId = 1): void {
+  private startGame(act: ActId = 1, difficulty: Difficulty = 'normal'): void {
     this.setMode('play');
-    this.director.play(act);
+    this.director.play(act, difficulty);
   }
 
   private pauseGame(): void {

@@ -40,6 +40,7 @@ export interface SessionEvents {
   blaze?(): void;
   nearMiss?(kind: 'fire' | 'tail' | 'gap' | 'arch'): void;
   knotResist?(at: Vector3): void;
+  knotSlip?(): void;
 }
 
 export interface Knot extends OrbitTarget {
@@ -49,6 +50,8 @@ export interface Knot extends OrbitTarget {
   enabled: boolean;
   bound: boolean;
   resisted: boolean;
+  everDecayed: boolean;
+  slipped: boolean;
   baseTurns: number;
   progress: number;
 }
@@ -127,7 +130,7 @@ export class Session {
     this.knots = KNOT_SEGMENTS.map((segment) => {
       const radius = bodyRadius(segment / (DRAGON.segments - 1));
       return {
-        segment, radius, halfLength: ORBIT.halfLength, enabled: false, bound: false, resisted: false, baseTurns: KNOT_TURNS[0], active: false, progress: 0,
+        segment, radius, halfLength: ORBIT.halfLength, enabled: false, bound: false, resisted: false, everDecayed: false, slipped: false, baseTurns: KNOT_TURNS[0], active: false, progress: 0,
         center: new Vector3(), axis: new Vector3(1, 0, 0), velocity: new Vector3(), last: new Vector3(),
         tracker: new WindingTracker(radius + ORBIT.minGap, radius + ORBIT.reach, ORBIT.halfLength, 0.9),
       };
@@ -334,8 +337,17 @@ export class Session {
     const windMult = this.skills.blazeActive ? SKILLS.blazeWindMult : 1;
     for (const k of this.knots) {
       if (!k.enabled || k.bound) continue;
+      const prev = k.progress;
       if (k.active) k.progress = k.tracker.update(this.flight.position, k.center, k.axis, dt, windMult);
       else if (k.progress > 0) k.progress = k.tracker.decay(dt);
+      if (k.progress < prev - 0.002 && prev > 0.12) {
+        k.everDecayed = true;
+        if (!k.slipped && prev >= 0.25 && k.progress < 0.1) {
+          k.slipped = true;
+          this.events.knotSlip?.();
+        }
+      }
+      if (k.progress >= 0.25) k.slipped = false;
       if (!k.resisted && k.progress >= RAGE.resistProgress) {
         k.resisted = true;
         this.dragon.triggerTremor(k.segment, 0.75);
@@ -398,6 +410,8 @@ export class Session {
       }
       k.bound = false;
       k.resisted = false;
+      k.everDecayed = false;
+      k.slipped = false;
       k.progress = 0;
       k.tracker.reset();
     }
@@ -409,6 +423,8 @@ export class Session {
       const spec = specs[i];
       k.bound = false;
       k.resisted = false;
+      k.everDecayed = false;
+      k.slipped = false;
       k.progress = 0;
       k.tracker.reset();
       if (spec) {
@@ -476,6 +492,7 @@ export class Session {
     }
     this.dragon.bound = n;
     if (n === 2) this.feathers = Math.min(this.maxFeathers, this.feathers + 1);
+    if (!k.everDecayed) this.campaign.stats.unbrokenBindings += 1;
     this.flight.levelOut(0.5);
     this.skills.addBlaze(SKILLS.blazeBind);
     this.events.bound(n, k.center);

@@ -1,10 +1,10 @@
-import { ActId } from '../config/acts';
+import { ActId, Difficulty } from '../config/acts';
 import { Copy } from '../core/i18n';
 import { createOrnamentRule } from './ornament';
 
 export interface TitleCallbacks {
   onContinue: (act: ActId) => void;
-  onStart: () => void;
+  onStartDifficulty: (difficulty: Difficulty) => void;
   onOpenSettings: () => void;
   onOpenAbout: () => void;
   onToggleFullscreen: () => void;
@@ -14,12 +14,17 @@ export class TitleScreen {
   readonly element: HTMLElement;
   private readonly subtitleEl: HTMLParagraphElement;
   private readonly continueBtn: HTMLButtonElement;
+  private readonly diffRow: HTMLDivElement;
+  private readonly diffButtons: Record<Difficulty, HTMLButtonElement>;
+  private readonly diffNote: HTMLParagraphElement;
   private readonly menuButtons: HTMLButtonElement[];
   private readonly fsBtn: HTMLButtonElement;
   private readonly fsTextEl: HTMLSpanElement;
   private readonly legendEl: HTMLSpanElement;
   private savedAct: ActId | null = null;
-  private focusIndex = 0;
+  private wrathUnlocked = false;
+  private diffOpen = false;
+  private focusIndex = 1;
 
   constructor(copy: Copy, private readonly callbacks: TitleCallbacks) {
     this.element = document.createElement('section');
@@ -42,11 +47,40 @@ export class TitleScreen {
     this.continueBtn = this.makeMenuBtn(0, () => {
       if (this.savedAct) this.callbacks.onContinue(this.savedAct);
     });
-    const startBtn = this.makeMenuBtn(1, () => this.callbacks.onStart());
+    const startBtn = this.makeMenuBtn(1, () => {
+      this.diffOpen = !this.diffOpen;
+      this.syncDiffPanel();
+    });
+
+    this.diffRow = document.createElement('div');
+    this.diffRow.className = 'title-diffs';
+    this.diffRow.style.display = 'none';
+    const makeDiff = (diff: Difficulty): HTMLButtonElement => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'diff-btn';
+      b.addEventListener('click', () => {
+        if (diff === 'wrath' && !this.wrathUnlocked) return;
+        this.diffOpen = false;
+        this.syncDiffPanel();
+        this.callbacks.onStartDifficulty(diff);
+      });
+      this.diffRow.append(b);
+      return b;
+    };
+    this.diffButtons = {
+      relaxed: makeDiff('relaxed'),
+      normal: makeDiff('normal'),
+      wrath: makeDiff('wrath'),
+    };
+    this.diffNote = document.createElement('p');
+    this.diffNote.className = 'diff-note';
+    this.diffRow.append(this.diffNote);
+
     const settingsBtn = this.makeMenuBtn(2, () => this.callbacks.onOpenSettings());
     const aboutBtn = this.makeMenuBtn(3, () => this.callbacks.onOpenAbout());
     this.menuButtons = [this.continueBtn, startBtn, settingsBtn, aboutBtn];
-    menu.append(this.continueBtn, startBtn, settingsBtn, aboutBtn);
+    menu.append(this.continueBtn, startBtn, this.diffRow, settingsBtn, aboutBtn);
 
     top.append(wordmark, createOrnamentRule(), this.subtitleEl, menu);
 
@@ -69,11 +103,12 @@ export class TitleScreen {
 
     this.element.append(top, footer);
     this.setCopy(copy, Boolean(document.fullscreenElement));
-    this.applyFocus(0);
+    this.applyFocus(1);
   }
 
-  setSavedAct(act: ActId | null, copy: Copy): void {
+  setSavedState(act: ActId | null, completed: boolean, copy: Copy): void {
     this.savedAct = act && act >= 2 ? act : null;
+    this.wrathUnlocked = completed;
     this.continueBtn.style.display = this.savedAct ? '' : 'none';
     this.setCopy(copy, Boolean(document.fullscreenElement));
   }
@@ -88,6 +123,16 @@ export class TitleScreen {
     }
     this.menuButtons[2]!.textContent = copy.settings;
     this.menuButtons[3]!.textContent = copy.about;
+    for (const d of ['relaxed', 'normal', 'wrath'] as const) {
+      const btn = this.diffButtons[d];
+      const info = copy.difficulties[d];
+      btn.textContent = `${info.name} · ${info.desc}`;
+      const locked = d === 'wrath' && !this.wrathUnlocked;
+      btn.disabled = locked;
+      btn.classList.toggle('is-locked', locked);
+    }
+    this.diffNote.textContent = this.wrathUnlocked ? '' : copy.difficulties.wrath.locked;
+    this.diffNote.style.display = this.wrathUnlocked ? 'none' : '';
     this.fsTextEl.textContent = isFullscreen ? copy.exitFullscreen : copy.fullscreen;
     this.legendEl.textContent = copy.keyHintsTitle;
   }
@@ -97,6 +142,8 @@ export class TitleScreen {
   }
 
   show(): void {
+    this.diffOpen = false;
+    this.syncDiffPanel();
     this.element.classList.add('is-active');
     const visible = this.visibleButtons();
     if (!visible.includes(this.menuButtons[this.focusIndex]!)) this.focusIndex = this.savedAct ? 0 : 1;
@@ -108,6 +155,12 @@ export class TitleScreen {
   }
 
   handleKey(event: KeyboardEvent): boolean {
+    if (event.key === 'Escape' && this.diffOpen) {
+      event.preventDefault();
+      this.diffOpen = false;
+      this.syncDiffPanel();
+      return true;
+    }
     const visible = this.visibleButtons();
     if (event.key === 'ArrowDown' || event.key === 's' || event.key === 'S') {
       event.preventDefault();
@@ -125,12 +178,19 @@ export class TitleScreen {
     }
     if (event.key === 'Enter' || event.key === ' ') {
       const target = document.activeElement;
-      if (target === this.fsBtn) return false;
+      if (target === this.fsBtn || target === this.diffButtons.relaxed || target === this.diffButtons.normal || target === this.diffButtons.wrath) {
+        return false;
+      }
       event.preventDefault();
       this.menuButtons[this.focusIndex]?.click();
       return true;
     }
     return false;
+  }
+
+  private syncDiffPanel(): void {
+    this.diffRow.style.display = this.diffOpen ? 'flex' : 'none';
+    if (this.diffOpen) this.diffButtons.normal.focus({ preventScroll: true });
   }
 
   private visibleButtons(): HTMLButtonElement[] {

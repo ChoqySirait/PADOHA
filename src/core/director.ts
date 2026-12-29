@@ -18,6 +18,7 @@ export class Director {
   readonly hud: Hud;
   paused = false;
   onPauseRequest?: () => void;
+  onQuitToTitle?: () => void;
   private engine!: RenderEngine;
   private audio: AudioEngine | null = null;
   private readonly input: InputController;
@@ -69,6 +70,7 @@ export class Director {
         if (kind === 'guard') {
           this.sound(f.perfect ? 'perfect' : 'guard', f.position, f.perfect ? 1.15 : 1);
           this.slow = Math.max(this.slow, f.perfect ? SKILLS.perfectSlowSeconds : 0.16);
+          if (f.perfect) this.calloutNearBird('perfect');
         } else if (kind === 'dragon') {
           this.engine.effects.headHit(f.position);
           this.sound('roar', f.position, 1.3);
@@ -110,6 +112,10 @@ export class Director {
       },
       nearMiss: () => {
         this.audio?.play('nearMiss');
+        this.calloutNearBird('nearMiss');
+      },
+      knotSlip: () => {
+        this.calloutNearBird('slip');
       },
       bump: (at) => {
         this.sound('bump', at);
@@ -161,11 +167,16 @@ export class Director {
         if (p === 'won' || p === 'lost') {
           this.input.enabled = false;
           this.input.release();
-          this.hud.finish(this.session);
+          this.hud.finish(this.session, this.store.current.reducedMotion);
         }
       },
     });
-    this.hud = new Hud(getCopy(store.current.locale).hud, this.session.knots.length, () => this.play());
+    this.hud = new Hud(
+      getCopy(store.current.locale).hud,
+      this.session.knots.length,
+      () => this.play(1, this.session.campaign.difficulty),
+      () => this.onQuitToTitle?.(),
+    );
     this.applySettings(store.current);
     store.subscribe((s) => this.applySettings(s));
     const unlock = (): void => {
@@ -282,6 +293,7 @@ export class Director {
     this.lightning(renderDt);
     this.engine.render(alpha, renderDt);
     if (s.phase !== 'idle' && !this.paused) {
+      this.hud.setDevice(this.input.lastDevice);
       this.hud.update(s, dt);
       this.updateMarker();
     } else {
@@ -369,7 +381,22 @@ export class Director {
       sy = Math.max(pad, sy - 24);
     }
     const hide = !offscreen && (s.flight.orbiting || dist < 25);
-    this.hud.setMarker(!hide, sx, sy, dist, isKnot, offscreen, angle);
+    const danger = offscreen && (s.dragon.state === 'aim' || s.dragon.state === 'slam');
+    this.hud.setMarker(!hide, sx, Math.min(sy, h * 0.78), dist, isKnot, offscreen, angle, danger);
+  }
+
+  private calloutNearBird(kind: 'perfect' | 'nearMiss' | 'slip'): void {
+    if (!this.engine) return;
+    const cam = this.engine.cameraRig.camera;
+    this.markerCam.copy(this.session.flight.position).applyMatrix4(cam.matrixWorldInverse);
+    if (this.markerCam.z >= 0) {
+      this.hud.showCallout(kind, window.innerWidth * 0.5, window.innerHeight * 0.36);
+      return;
+    }
+    this.markerNdc.copy(this.markerCam).applyMatrix4(cam.projectionMatrix);
+    const sx = (this.markerNdc.x * 0.5 + 0.5) * window.innerWidth;
+    const sy = (-this.markerNdc.y * 0.5 + 0.5) * window.innerHeight - 36;
+    this.hud.showCallout(kind, sx, Math.max(48, Math.min(window.innerHeight * 0.72, sy)));
   }
 
   private lightning(dt: number): void {

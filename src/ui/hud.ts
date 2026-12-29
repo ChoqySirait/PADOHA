@@ -1,6 +1,8 @@
-import { FLIGHT, MAX_FEATHERS, SKILLS } from '../config/tuning';
+import { FLIGHT, SKILLS } from '../config/tuning';
 import { HudCopy } from '../core/i18n';
+import { InputDevice } from '../core/input';
 import { Session } from '../game/session';
+import { ResultsScreen } from './results';
 
 const el = (cls: string, parent: HTMLElement, tag = 'div'): HTMLElement => {
   const e = document.createElement(tag);
@@ -13,10 +15,12 @@ const FEATHER = '<svg viewBox="0 0 12 34" aria-hidden="true"><path d="M6 1C10 8 
 const GUST_ICON = '<svg viewBox="0 0 36 36" aria-hidden="true"><circle class="skill-track" cx="18" cy="18" r="15"/><circle class="skill-arc" cx="18" cy="18" r="15"/><path class="skill-glyph" d="M10 15h11a3 3 0 1 0-3-3M9 20h14a3 3 0 1 1-3 3M12 24h6"/></svg>';
 const BLAZE_ICON = '<svg viewBox="0 0 36 36" aria-hidden="true"><circle class="skill-track" cx="18" cy="18" r="15"/><circle class="skill-arc" cx="18" cy="18" r="15"/><path class="skill-glyph" d="M18 9c2.5 4.2 6 6.8 6 11a6 6 0 1 1-12 0c0-2.6 1.5-4.7 3-6.5.2 2 1.2 3 2.5 3.3-.6-2.8 0-5.4.5-7.8Z"/></svg>';
 const ARC_LEN = 2 * Math.PI * 15;
+const MAX_FEATHER_SLOTS = 8;
 
-/** HUD tipis: bulu, Angin, jumlah ikatan, satu petunjuk, dan layar akhir. */
+/** HUD tipis: bulu, kemampuan, Angin, ikatan, penunjuk arah, kata cepat, dan layar hasil. */
 export class Hud {
   readonly element = document.createElement('div');
+  readonly results: ResultsScreen;
   private readonly feathers: HTMLElement[] = [];
   private readonly skillsRow: HTMLElement;
   private readonly gustChip: HTMLElement;
@@ -33,31 +37,31 @@ export class Hud {
   private readonly actBanner: HTMLElement;
   private readonly actTitle: HTMLElement;
   private readonly actLine: HTMLElement;
+  private readonly callout: HTMLElement;
   private readonly retryFade: HTMLElement;
   private readonly vignette: HTMLElement;
   private readonly lowHealth: HTMLElement;
   private readonly marker: HTMLElement;
   private readonly markerArrow: HTMLElement;
   private readonly markerDist: HTMLElement;
-  private readonly end: HTMLElement;
-  private readonly endTitle: HTMLElement;
-  private readonly endStats: HTMLElement;
-  private readonly again: HTMLButtonElement;
   private copy: HudCopy;
   private hintText = '';
+  private activeHintKey = '';
+  private readonly hintCounts = new Map<string, number>();
   private attackHintText = '';
   private attackHintUntil = 0;
-  private readonly seenAttacks = new Set<string>();
   private bannerUntil = 0;
   private actBannerUntil = 0;
-  private retryFadeVal = 0;
+  private calloutUntil = 0;
+  private calloutX = 0;
+  private calloutY = 0;
   private hurt = 0;
   private lastDist = -1;
   private boosted = false;
   private guarded = false;
-  private seenKnot = 0;
+  private lastDevice: InputDevice = 'keyboard';
 
-  constructor(copy: HudCopy, knotCount: number, onAgain: () => void) {
+  constructor(copy: HudCopy, knotCount: number, onAgain: () => void, onToTitle: () => void = () => undefined) {
     this.copy = copy;
     this.element.className = 'hud';
     this.vignette = el('hud-hurt', this.element);
@@ -68,15 +72,13 @@ export class Hud {
     this.gustChip.innerHTML = GUST_ICON;
     this.gustArc = this.gustChip.querySelector('.skill-arc') as SVGCircleElement;
     this.gustKey = el('hud-skill-key', this.gustChip, 'span');
-    this.gustKey.textContent = 'Q';
     this.blazeChip = el('hud-skill', this.skillsRow);
     this.blazeChip.innerHTML = BLAZE_ICON;
     this.blazeArc = this.blazeChip.querySelector('.skill-arc') as SVGCircleElement;
     this.blazeKey = el('hud-skill-key', this.blazeChip, 'span');
-    this.blazeKey.textContent = 'R';
     this.gustArc.style.strokeDasharray = this.blazeArc.style.strokeDasharray = `${ARC_LEN.toFixed(2)}`;
     const row = el('hud-feathers', left);
-    for (let i = 0; i < MAX_FEATHERS; i++) {
+    for (let i = 0; i < MAX_FEATHER_SLOTS; i++) {
       const f = el('hud-feather', row, 'span');
       f.innerHTML = FEATHER;
       this.feathers.push(f);
@@ -89,6 +91,7 @@ export class Hud {
     this.actBanner = el('hud-act-banner', this.element);
     this.actTitle = el('hud-act-title', this.actBanner, 'h2');
     this.actLine = el('hud-act-line', this.actBanner, 'p');
+    this.callout = el('hud-callout', this.element);
     this.retryFade = el('hud-retry-fade', this.element);
     this.marker = el('hud-marker', this.element);
     this.markerArrow = el('hud-marker-arrow', this.marker, 'span');
@@ -96,47 +99,67 @@ export class Hud {
     this.markerDist = el('hud-marker-dist', this.marker, 'span');
     this.hint = el('hud-hint', this.element);
     this.hint.setAttribute('role', 'status');
-    this.end = el('hud-end', this.element);
-    this.endTitle = el('hud-end-title', this.end, 'h2');
-    this.endStats = el('hud-end-stats', this.end, 'p');
-    this.again = el('hud-again', this.end, 'button') as HTMLButtonElement;
-    this.again.type = 'button';
-    this.again.addEventListener('click', onAgain);
+    this.results = new ResultsScreen(copy, onAgain, onToTitle);
+    this.element.append(this.results.element);
+    this.syncDeviceLabels();
   }
 
   setCopy(copy: HudCopy): void {
     this.copy = copy;
-    this.again.textContent = copy.again;
+    this.results.setCopy(copy);
+  }
+
+  setDevice(device: InputDevice): void {
+    if (device === this.lastDevice) return;
+    this.lastDevice = device;
+    this.syncDeviceLabels();
   }
 
   show(on: boolean): void {
     this.element.classList.toggle('is-active', on);
-    this.end.classList.remove('is-active');
+    this.results.hide();
     if (!on) this.marker.classList.remove('is-active');
     this.boosted = this.guarded = false;
-    this.seenKnot = 0;
+    this.hintCounts.clear();
+    this.activeHintKey = '';
+    this.hintText = '';
+    this.hint.classList.remove('is-active');
     this.bannerUntil = 0;
     this.actBannerUntil = 0;
-    this.retryFadeVal = 0;
+    this.calloutUntil = 0;
+    this.callout.classList.remove('is-active');
     this.retryFade.style.opacity = '0';
     this.attackHintUntil = 0;
-    this.seenAttacks.clear();
     this.lastDist = -1;
   }
 
   attackHint(kind: 'quake' | 'tail' | 'vortex'): void {
-    if (this.seenAttacks.has(kind)) return;
-    this.seenAttacks.add(kind);
+    const count = this.hintCounts.get(kind) ?? 0;
+    if (count >= 2) return;
+    this.hintCounts.set(kind, count + 1);
     this.attackHintText = kind === 'quake' ? this.copy.quakeHint : kind === 'tail' ? this.copy.tailHint : this.copy.vortexHint;
-    this.attackHintUntil = performance.now() + 3600;
+    this.attackHintUntil = performance.now() + 3400;
   }
 
-  setMarker(visible: boolean, x: number, y: number, dist: number, isKnot: boolean, offscreen: boolean, angle: number): void {
+  showCallout(kind: 'perfect' | 'nearMiss' | 'slip', x: number, y: number): void {
+    this.callout.textContent = kind === 'perfect' ? this.copy.calloutPerfect : kind === 'nearMiss' ? this.copy.calloutNearMiss : this.copy.calloutSlip;
+    this.callout.classList.toggle('is-perfect', kind === 'perfect');
+    this.callout.classList.toggle('is-slip', kind === 'slip');
+    this.calloutX = x;
+    this.calloutY = y;
+    this.callout.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`;
+    this.calloutUntil = performance.now() + 800;
+    this.callout.classList.add('is-active');
+  }
+
+  setMarker(visible: boolean, x: number, y: number, dist: number, isKnot: boolean, offscreen: boolean, angle: number, danger = false): void {
     this.marker.classList.toggle('is-active', visible);
     if (!visible) return;
-    this.marker.classList.toggle('is-knot', isKnot);
+    const clampedY = Math.min(y, Math.max(48, window.innerHeight * 0.78));
+    this.marker.classList.toggle('is-knot', isKnot && !danger);
+    this.marker.classList.toggle('is-danger', danger);
     this.marker.classList.toggle('is-offscreen', offscreen);
-    this.marker.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`;
+    this.marker.style.transform = `translate3d(${x.toFixed(1)}px, ${clampedY.toFixed(1)}px, 0)`;
     if (offscreen) this.markerArrow.style.transform = `rotate(${angle.toFixed(3)}rad)`;
     const rounded = Math.max(0, Math.round(dist));
     if (rounded !== this.lastDist) {
@@ -157,8 +180,7 @@ export class Hud {
   }
 
   setRetryFade(opacity: number): void {
-    this.retryFadeVal = Math.max(0, Math.min(1, opacity));
-    this.retryFade.style.opacity = this.retryFadeVal.toFixed(3);
+    this.retryFade.style.opacity = Math.max(0, Math.min(1, opacity)).toFixed(3);
   }
 
   bound(n: number, total = 3): void {
@@ -167,16 +189,12 @@ export class Hud {
     this.bannerUntil = performance.now() + 2600;
   }
 
-  finish(s: Session): void {
+  finish(s: Session, reducedMotion = false): void {
     this.bannerUntil = 0;
-    const won = s.phase === 'won';
-    const m = Math.floor(s.playTime / 60);
-    const sec = Math.floor(s.playTime % 60).toString().padStart(2, '0');
-    this.endTitle.textContent = won ? this.copy.won : this.copy.lost;
-    this.endStats.textContent = `${this.copy.time} ${m}:${sec}  ·  ${this.copy.knots} ${s.boundCount}/${s.enabledKnotCount}  ·  ${this.copy.feathers} ${Math.max(0, s.feathers)}`;
-    this.again.textContent = this.copy.again;
-    this.end.classList.add('is-active');
-    this.again.focus({ preventScroll: true });
+    this.calloutUntil = 0;
+    this.callout.classList.remove('is-active');
+    this.marker.classList.remove('is-active');
+    this.results.show(s, reducedMotion);
   }
 
   update(s: Session, dt: number): void {
@@ -185,6 +203,7 @@ export class Hud {
       e.style.display = i < s.maxFeathers ? '' : 'none';
       e.classList.toggle('is-lost', i >= s.feathers);
     });
+    this.skillsRow.style.display = this.lastDevice === 'touch' ? 'none' : '';
     this.gustChip.style.display = s.skills.gustUnlocked ? '' : 'none';
     this.blazeChip.style.display = s.skills.blazeUnlocked ? '' : 'none';
     if (s.skills.gustUnlocked) {
@@ -215,27 +234,55 @@ export class Hud {
     const now = performance.now();
     this.banner.classList.toggle('is-active', now < this.bannerUntil);
     this.actBanner.classList.toggle('is-active', now < this.actBannerUntil);
+    if (now < this.calloutUntil) {
+      const lift = (1 - (this.calloutUntil - now) / 800) * 26;
+      this.callout.style.transform = `translate3d(${this.calloutX.toFixed(1)}px, ${(this.calloutY - lift).toFixed(1)}px, 0)`;
+    } else {
+      this.callout.classList.remove('is-active');
+    }
 
     this.boosted ||= f.boosting;
     this.guarded ||= f.guarding;
-    if (s.active) this.seenKnot += dt;
     const fire = s.fireballs.items.some((b) => b.active && !b.returned);
+    let key = '';
     let text = '';
     if (s.phase === 'playing') {
-      if (s.campaign.stage === 'gates') text = this.copy.gateHint;
-      else if (s.campaign.stage === 'hornFinale') text = this.copy.hornHint;
-      else if (s.campaign.stage === 'island' || s.campaign.stage === 'roar') text = '';
-      else if (now < this.attackHintUntil) text = this.attackHintText;
-      else if (s.playTime < 4) text = this.copy.steer;
-      else if (!this.boosted) text = this.copy.boost;
-      else if (fire && !this.guarded) text = this.copy.guard;
-      else if (s.boundCount === 0 && s.active) text = this.copy.knot;
-      else if (f.wind < 18) text = this.copy.wind;
+      if (s.campaign.stage === 'gates') { key = 'gate'; text = this.copy.gateHint; }
+      else if (s.campaign.stage === 'hornFinale') { key = 'horn'; text = this.copy.hornHint; }
+      else if (s.campaign.stage === 'island' || s.campaign.stage === 'roar') { key = ''; text = ''; }
+      else if (now < this.attackHintUntil) { key = 'attack'; text = this.attackHintText; }
+      else if (s.playTime < 4) {
+        key = 'steer';
+        text = this.lastDevice === 'gamepad' ? this.copy.steerPad : this.lastDevice === 'touch' ? this.copy.steerTouch : this.copy.steer;
+      } else if (!this.boosted) {
+        key = 'boost';
+        text = this.lastDevice === 'gamepad' ? this.copy.boostPad : this.lastDevice === 'touch' ? this.copy.boostTouch : this.copy.boost;
+      } else if (fire && !this.guarded) {
+        key = 'guard';
+        text = this.lastDevice === 'gamepad' ? this.copy.guardPad : this.lastDevice === 'touch' ? this.copy.guardTouch : this.copy.guard;
+      } else if (s.boundCount === 0 && s.active) { key = 'knot'; text = this.copy.knot; }
+      else if (f.wind < 18) { key = 'wind'; text = this.copy.wind; }
+    }
+    if (key !== this.activeHintKey) {
+      if (key && key !== 'attack' && key !== 'gate' && key !== 'horn') {
+        const count = this.hintCounts.get(key) ?? 0;
+        if (count >= 2) {
+          text = '';
+        } else {
+          this.hintCounts.set(key, count + 1);
+        }
+      }
+      this.activeHintKey = key;
     }
     if (text !== this.hintText) {
       this.hintText = text;
       if (text) this.hint.textContent = text;
       this.hint.classList.toggle('is-active', text !== '');
     }
+  }
+
+  private syncDeviceLabels(): void {
+    this.gustKey.textContent = this.lastDevice === 'gamepad' ? 'Y' : 'Q';
+    this.blazeKey.textContent = this.lastDevice === 'gamepad' ? 'B' : 'R';
   }
 }

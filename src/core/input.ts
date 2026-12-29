@@ -1,3 +1,5 @@
+export type InputDevice = 'keyboard' | 'gamepad' | 'touch';
+
 export interface ControlState {
   /** -1 kiri .. 1 kanan */
   x: number;
@@ -22,6 +24,7 @@ export class InputController {
   enabled = false;
   sensitivity = 1;
   invertY = false;
+  lastDevice: InputDevice = 'keyboard';
   readonly state: ControlState = { x: 0, y: 0, boost: false, dash: false, guard: false };
 
   private readonly keys = new Set<string>();
@@ -97,12 +100,15 @@ export class InputController {
       if (px !== 0 || py !== 0) {
         x = px;
         y = py;
+        this.lastDevice = 'gamepad';
       }
-      boost ||= (pad.buttons[7]?.value ?? 0) > 0.3;
+      const rt = (pad.buttons[7]?.value ?? 0) > 0.3;
+      boost ||= rt;
       const dash = pad.buttons[0]?.pressed ?? false;
       const blaze = pad.buttons[1]?.pressed ?? false;
       const guard = pad.buttons[2]?.pressed ?? false;
       const gust = pad.buttons[3]?.pressed ?? false;
+      if (rt || dash || blaze || guard || gust) this.lastDevice = 'gamepad';
       this.dashQueued ||= dash && !this.padDash;
       this.guardQueued ||= guard && !this.padGuard;
       this.gustQueued ||= gust && !this.padGust;
@@ -125,6 +131,7 @@ export class InputController {
 
   private readonly onKeyDown = (e: KeyboardEvent): void => {
     if (!this.enabled) return;
+    this.lastDevice = 'keyboard';
     if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
     if (e.repeat) return;
     this.keys.add(e.code);
@@ -141,10 +148,12 @@ export class InputController {
   private readonly onPointerDown = (e: PointerEvent): void => {
     if (!this.enabled) return;
     if (e.pointerType !== 'touch') {
+      this.lastDevice = 'keyboard';
       if (e.button === 0) this.mouseBoost = true;
       if (e.button === 2) this.guardQueued = true;
       return;
     }
+    this.lastDevice = 'touch';
     if (e.clientX < innerWidth * 0.5) {
       this.stickId = e.pointerId;
       this.stickStartX = e.clientX;
