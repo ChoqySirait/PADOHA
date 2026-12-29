@@ -1,5 +1,5 @@
 import { Vector3 } from 'three';
-import { ATTACKS, DRAGON, FLIGHT } from '../config/tuning';
+import { ATTACKS, DRAGON, FLIGHT, RAGE } from '../config/tuning';
 import { DragonMotion } from './dragon-motion';
 import { Flight } from './flight';
 import { waveHeight } from './waves';
@@ -267,8 +267,10 @@ export class AttackManager {
     }
 
     this.tail.clock += dt;
+    const rageScale = Math.pow(1 - RAGE.telegraphDropPerBind, boundCount) * this.telegraphScale;
+    const tailTele = Math.max(RAGE.minTelegraph, ATTACKS.tailTelegraph * rageScale);
     if (this.tail.phase === 'telegraph') {
-      if (this.tail.clock >= ATTACKS.tailTelegraph * this.telegraphScale) {
+      if (this.tail.clock >= tailTele) {
         this.tail.phase = 'sweep';
         this.tail.clock = 0;
         this.events.tailSweep(base);
@@ -339,8 +341,10 @@ export class AttackManager {
   ): void {
     dragon.allowRise = false;
     this.vortex.clock += dt;
+    const rageScale = Math.pow(1 - RAGE.telegraphDropPerBind, boundCount) * this.telegraphScale;
+    const vortexTele = Math.max(RAGE.minTelegraph, ATTACKS.vortexTelegraph * rageScale);
     if (this.vortex.phase === 'telegraph') {
-      if (this.vortex.clock >= ATTACKS.vortexTelegraph * this.telegraphScale) {
+      if (this.vortex.clock >= vortexTele) {
         this.vortex.phase = 'active';
         this.vortex.clock = 0;
       }

@@ -69,6 +69,17 @@ export class Effects {
     this.shake = Math.max(this.shake, 0.55);
   }
 
+  headHit(at: Vector3): void {
+    this.sparks(at, 80, 44, 4.8, 2.1, 0.45);
+    this.burst(at, 20, 22, 1.8);
+    this.shake = Math.max(this.shake, 0.9);
+  }
+
+  knotResist(at: Vector3): void {
+    this.sparks(at, 36, 20, 5.0, 1.3, 0.18);
+    this.shake = Math.max(this.shake, 0.35);
+  }
+
   quakeImpact(x: number, z: number): void {
     this.splash(x, z, 3.2);
     this.shake = Math.max(this.shake, 1.15);
@@ -270,6 +281,14 @@ export class Effects {
       for (const f of s.fireballs.items) {
         if (!f.active) continue;
         const gold = f.returned;
+        if (f.isRain && f.rainEta > 0) {
+          const wy = waveHeight(f.rainTarget.x, f.rainTarget.z, s.time, s.storm);
+          const a = this.r() * Math.PI * 2;
+          const r = 1.2 + Math.min(1, f.rainEta) * 5.2;
+          this.put(f.rainTarget.x + Math.cos(a) * r, wy + 0.35, f.rainTarget.z + Math.sin(a) * r, 0, 1.2, 0, {
+            life: 0.25, size: 1.4, r: 3.4, g: 0.9, b: 0.2, alpha: 0.55, glow: 1, round: 1,
+          });
+        }
         for (let i = 0; i < 3; i++) {
           this.put(f.position.x + this.s() * 0.9, f.position.y + this.s() * 0.9, f.position.z + this.s() * 0.9, f.velocity.x * 0.35 + this.s() * 3, f.velocity.y * 0.35 + 1 + this.s() * 3, f.velocity.z * 0.35 + this.s() * 3, {
             life: 0.28 + this.r() * 0.35, size: 1.7 + this.r() * 1.0, grow: -1.6, r: gold ? 1.7 : 1.9, g: gold ? 0.85 : 0.42, b: gold ? 0.22 : 0.05, alpha: 0.5, glow: 1, drag: 2,

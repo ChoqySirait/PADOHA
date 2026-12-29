@@ -1,8 +1,9 @@
 import { Vector3 } from 'three';
 import { ACTS, ActId, DIFFICULTIES, Difficulty, GATE_WIND_BONUS } from '../config/acts';
-import { DRAGON, FLIGHT, KNOT_SEGMENTS, KNOT_TURNS, MAX_FEATHERS, ORBIT, SKILLS } from '../config/tuning';
+import { DRAGON, FLIGHT, KNOT_SEGMENTS, KNOT_TURNS, MAX_FEATHERS, ORBIT, RAGE, SKILLS } from '../config/tuning';
 import { ISLAND, ROCKS } from '../config/world';
 import { ControlState } from '../core/input';
+import { createRng } from '../core/rng';
 import { AttackKind, AttackManager } from './attacks';
 import { Campaign } from './campaign';
 import { DragonMotion, DragonState } from './dragon-motion';
@@ -37,6 +38,7 @@ export interface SessionEvents {
   gust?(origin: Vector3): void;
   blaze?(): void;
   nearMiss?(kind: 'fire' | 'tail' | 'gap' | 'arch'): void;
+  knotResist?(at: Vector3): void;
 }
 
 export interface Knot extends OrbitTarget {
@@ -45,6 +47,8 @@ export interface Knot extends OrbitTarget {
   readonly last: Vector3;
   enabled: boolean;
   bound: boolean;
+  resisted: boolean;
+  baseTurns: number;
   progress: number;
 }
 
@@ -72,6 +76,11 @@ export class Session {
   active: Knot | null = null;
 
   private bumpAt = 0;
+  private rng = createRng(77);
+  private firePatternIndex = 0;
+  private firePattern: 'burst' | 'fan' | 'rain' = 'burst';
+  private boringClock = 0;
+  private turnDiscount = 0;
   private readonly velocity = new Vector3();
   private readonly idleTarget = new Vector3(-95, 10, -6);
   private readonly tmp = new Vector3();
@@ -92,17 +101,32 @@ export class Session {
       },
     });
     this.dragon = new DragonMotion({
-      enter: (s) => events.dragon(s),
+      enter: (s) => {
+        if (s === 'aim') {
+          const allowRain = this.campaign.act === 3;
+          const idx = this.firePatternIndex % (allowRain ? 3 : 2);
+          this.firePattern = idx === 0 ? 'burst' : idx === 1 ? 'fan' : 'rain';
+          this.firePatternIndex += 1;
+          this.dragon.singleFireCycle = this.firePattern !== 'burst';
+        }
+        events.dragon(s);
+      },
       shoot: (origin) => {
-        const f = this.fireballs.spawn(origin, this.flight.position, this.velocity);
-        if (f) events.shot(f.position);
+        if (this.firePattern === 'fan') {
+          if (this.fireballs.spawnFan(origin, this.flight.position, this.velocity) > 0) events.shot(origin);
+        } else if (this.firePattern === 'rain') {
+          if (this.fireballs.spawnRain(origin, this.flight.position, this.rng) > 0) events.shot(origin);
+        } else {
+          const f = this.fireballs.spawn(origin, this.flight.position, this.velocity);
+          if (f) events.shot(f.position);
+        }
       },
       slamImpact: (origin) => this.attacks.onSlamImpact(origin),
     });
     this.knots = KNOT_SEGMENTS.map((segment) => {
       const radius = bodyRadius(segment / (DRAGON.segments - 1));
       return {
-        segment, radius, halfLength: ORBIT.halfLength, enabled: false, bound: false, active: false, progress: 0,
+        segment, radius, halfLength: ORBIT.halfLength, enabled: false, bound: false, resisted: false, baseTurns: KNOT_TURNS[0], active: false, progress: 0,
         center: new Vector3(), axis: new Vector3(1, 0, 0), velocity: new Vector3(), last: new Vector3(),
         tracker: new WindingTracker(radius + ORBIT.minGap, radius + ORBIT.reach, ORBIT.halfLength, 0.9),
       };
@@ -129,6 +153,11 @@ export class Session {
    * Dengan act 1..4: mode kampanye empat babak.
    */
   start(x: number, y: number, z: number, yaw: number, act?: ActId, difficulty: Difficulty = 'normal'): void {
+    this.rng = createRng(77);
+    this.firePatternIndex = 0;
+    this.firePattern = 'burst';
+    this.boringClock = 0;
+    this.turnDiscount = 0;
     this.flight.reset(x, y, z, yaw);
     this.playTime = 0;
     this.campaign.configure(act ?? null, difficulty, true);
@@ -159,12 +188,16 @@ export class Session {
     this.stormGoal = cfg.storm;
     this.dragon.bound = 0;
     this.dragon.grip = 0;
+    this.dragon.chaseScale = 1;
+    this.dragon.telegraphScale = diff.telegraphScale;
     this.dragon.swimSpeedScale = cfg.swimSpeedScale;
     this.dragon.aimTimeOverride = cfg.aimTime;
     this.dragon.noShootRise = false;
     this.dragon.finalStagger = false;
     this.dragon.calmSink = 0;
     this.dragon.allowRise = cfg.allowRise;
+    this.boringClock = 0;
+    this.turnDiscount = 0;
     this.skills.reset(act >= 2, act >= 2);
     this.applyKnotSpecs(cfg.knots);
     if (act === 1) {
@@ -287,8 +320,19 @@ export class Session {
       if (!k.enabled || k.bound) continue;
       if (k.active) k.progress = k.tracker.update(this.flight.position, k.center, k.axis, dt, windMult);
       else if (k.progress > 0) k.progress = k.tracker.decay(dt);
+      if (!k.resisted && k.progress >= RAGE.resistProgress) {
+        k.resisted = true;
+        this.dragon.triggerTremor(k.segment, 0.75);
+        this.events.knotResist?.(k.center);
+        if (this.dragon.lift > 0.5) {
+          this.fireballs.spawn(this.dragon.mouth, this.flight.position, this.velocity);
+          this.tmp.copy(this.flight.position).addScaledVector(this.velocity, 0.35);
+          this.fireballs.spawn(this.dragon.mouth, this.tmp, this.velocity);
+        }
+      }
       if (k.progress >= 1) this.bind(k);
     }
+    this.stepPacing(dt);
     this.dragon.grip = this.flight.orbiting && this.active && this.active.progress > 0.08 ? 1 : 0;
     this.fireballs.step(
       dt, this.time, this.storm, this.flight.position, this.flight.guarding,
@@ -333,9 +377,11 @@ export class Session {
         k.radius = bodyRadius(k.segment / (DRAGON.segments - 1));
         k.halfLength = ORBIT.halfLength;
         k.tracker.halfLength = ORBIT.halfLength;
+        k.baseTurns = KNOT_TURNS[0];
         k.tracker.turns = KNOT_TURNS[0];
       }
       k.bound = false;
+      k.resisted = false;
       k.progress = 0;
       k.tracker.reset();
     }
@@ -346,6 +392,7 @@ export class Session {
       const k = this.knots[i]!;
       const spec = specs[i];
       k.bound = false;
+      k.resisted = false;
       k.progress = 0;
       k.tracker.reset();
       if (spec) {
@@ -354,9 +401,42 @@ export class Session {
         k.radius = bodyRadius(k.segment / (DRAGON.segments - 1));
         k.halfLength = spec.halfLength;
         k.tracker.halfLength = spec.halfLength;
-        k.tracker.turns = spec.turns;
+        k.baseTurns = spec.turns;
+        k.tracker.turns = Math.max(1, spec.turns - this.turnDiscount);
       } else {
         k.enabled = false;
+      }
+    }
+  }
+
+  private applyTurnDiscount(): void {
+    for (const k of this.knots) {
+      if (k.enabled && !k.bound) {
+        k.tracker.turns = Math.max(1, k.baseTurns - this.turnDiscount);
+      }
+    }
+  }
+
+  private stepPacing(dt: number): void {
+    const anyAttack = this.attacks.quake.active || this.attacks.tail.phase !== 'idle'
+      || this.attacks.vortex.phase !== 'idle' || this.dragon.state === 'aim'
+      || this.dragon.state === 'fire' || this.dragon.state === 'slam' || this.dragon.state === 'rise';
+    const anyKnot = this.active !== null;
+    if (anyAttack || anyKnot || this.campaign.stage === 'gates') {
+      this.boringClock = 0;
+    } else {
+      this.boringClock += dt;
+    }
+    const dist = this.dragon.points[0]!.distanceTo(this.flight.position);
+    const far = this.dragon.state === 'swim' && dist > RAGE.chaseDist;
+    const goalScale = this.boringClock >= RAGE.boringLimit || far ? RAGE.maxChaseSpeedScale : 1;
+    this.dragon.chaseScale += (goalScale - this.dragon.chaseScale) * (1 - Math.exp(-2 * dt));
+    if (this.boringClock >= RAGE.boringLimit && this.dragon.state === 'swim') {
+      this.tmp.subVectors(this.dragon.points[0]!, this.flight.position);
+      const ahead = this.tmp.dot(this.flight.forward);
+      if (ahead > 45 && dist >= 60 && dist <= 110) {
+        this.boringClock = 0;
+        this.dragon.forceRise();
       }
     }
   }
@@ -364,12 +444,19 @@ export class Session {
   private bind(k: Knot): void {
     k.bound = true;
     k.progress = 1;
+    this.turnDiscount = 0;
     const n = this.boundCount;
     if (this.campaign.act === null) {
+      const base = KNOT_TURNS[Math.min(n, KNOT_TURNS.length - 1)]!;
       for (const other of this.knots) {
-        if (other.enabled && !other.bound) other.tracker.turns = KNOT_TURNS[Math.min(n, KNOT_TURNS.length - 1)]!;
+        if (other.enabled && !other.bound) {
+          other.baseTurns = base;
+          other.tracker.turns = base;
+        }
       }
       this.stormGoal = 1.35 + n * 0.2;
+    } else {
+      this.applyTurnDiscount();
     }
     this.dragon.bound = n;
     if (n === 2) this.feathers = Math.min(this.maxFeathers, this.feathers + 1);
@@ -418,7 +505,13 @@ export class Session {
       }
       return;
     }
-    if (kind === 'dragon') this.dragon.stun(f.perfect ? SKILLS.perfectStunScale : 1);
+    if (kind === 'dragon') {
+      this.dragon.flinch(f.velocity);
+      this.dragon.stun(f.perfect ? SKILLS.perfectStunScale : 1);
+      this.turnDiscount = 1;
+      this.applyTurnDiscount();
+      return;
+    }
     if (kind !== 'player') return;
     this.damagePlayer();
   };

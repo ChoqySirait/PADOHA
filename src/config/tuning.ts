@@ -18,7 +18,21 @@ export const DRAGON = {
   swimMin: 3, riseTime: 1.9, aimTime: 1.0, shotGap: 0.6, holdTime: 3.2, sinkTime: 1.7, stunTime: 4.2,
 } as const;
 
-export const FIREBALL = { pool: 12, speed: 40, homing: 0.55, radius: 1.7, life: 7, returnSpeed: 85 } as const;
+export const FIREBALL = {
+  pool: 24, speed: 40, homing: 0.55, radius: 1.7, life: 7, returnSpeed: 85,
+  fanCount: 5, fanSpread: (50 * Math.PI) / 180,
+  rainCount: 8, rainTelegraph: 1.1, rainRiseTime: 0.65, rainRiseSpeed: 42, rainRadius: 34,
+} as const;
+
+export const RAGE = {
+  telegraphDropPerBind: 0.08,
+  minTelegraph: 0.7,
+  swimDropPerBind: 0.15,
+  resistProgress: 0.55,
+  boringLimit: 7,
+  chaseDist: 150,
+  maxChaseSpeedScale: 3,
+} as const;
 
 export const ATTACKS = {
   slamTelegraph: 0.9,

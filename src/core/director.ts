@@ -68,6 +68,10 @@ export class Director {
         if (kind === 'guard') {
           this.sound('guard', f.position, f.perfect ? 1.25 : 1);
           this.slow = Math.max(this.slow, f.perfect ? SKILLS.perfectSlowSeconds : 0.16);
+        } else if (kind === 'dragon') {
+          this.engine.effects.headHit(f.position);
+          this.sound('roar', f.position, 1.3);
+          this.sound('boom', f.position, 1.1);
         } else if (kind === 'water') {
           this.sound('splash', f.position);
           this.sound('boom', f.position, 0.4);
@@ -94,6 +98,10 @@ export class Director {
       blaze: () => {
         this.engine.effects.gateBurst(this.session.flight.position);
         this.audio?.play('bound', 0, 0, 0.65);
+      },
+      knotResist: (at) => {
+        this.engine.effects.knotResist(at);
+        this.sound('growl', at, 1.1);
       },
       bump: (at) => {
         this.sound('bump', at);

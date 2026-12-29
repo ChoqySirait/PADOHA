@@ -1,5 +1,5 @@
 import { Vector3 } from 'three';
-import { ATTACKS, DRAGON } from '../config/tuning';
+import { ATTACKS, DRAGON, RAGE } from '../config/tuning';
 
 export type DragonState = 'pose' | 'swim' | 'rise' | 'aim' | 'fire' | 'hold' | 'slam' | 'stun' | 'sink' | 'calm';
 
@@ -36,10 +36,13 @@ export class DragonMotion {
   allowRise = true;
   riseMode: 'fire' | 'quake' = 'fire';
   swimSpeedScale = 1;
+  chaseScale = 1;
+  telegraphScale = 1;
   aimTimeOverride: number | null = null;
   noShootRise = false;
   finalStagger = false;
   calmSink = 0;
+  singleFireCycle = false;
   boundMask: readonly boolean[] = [];
 
   private s = DRAGON.ringRadius * Math.PI * 0.62;
@@ -49,6 +52,10 @@ export class DragonMotion {
   private droop = 0;
   private stunDuration: number = DRAGON.stunTime;
   private recoil = 0;
+  private flinchTimer = 0;
+  private readonly flinchDir = new Vector3();
+  private tremorSeg = -1;
+  private tremorTimer = 0;
   private slamLift = 0;
   private slamDip = 0;
   private slammed = false;
@@ -77,6 +84,24 @@ export class DragonMotion {
     }
   }
 
+  /** Kepala tersentak menjauh saat bola api pantulan mengenai kepala. */
+  flinch(incomingVelocity: Vector3): void {
+    this.flinchDir.copy(incomingVelocity).setY(0.3);
+    if (this.flinchDir.lengthSq() > 1e-4) this.flinchDir.normalize();
+    this.flinchTimer = 0.45;
+  }
+
+  /** Getaran kecil di ruas yang hampir terikat (progres >= 0,55). */
+  triggerTremor(segment: number, seconds = 0.75): void {
+    this.tremorSeg = segment;
+    this.tremorTimer = seconds;
+  }
+
+  /** Memaksa naga menyembul jika sedang berenang (mencegah momen kosong). */
+  forceRise(): void {
+    if (this.state === 'swim' && this.allowRise) this.setState('rise');
+  }
+
   get exposed(): boolean {
     return this.state === 'stun' || this.state === 'hold';
   }
@@ -90,9 +115,11 @@ export class DragonMotion {
       ? 0
       : this.lift > 0.3 || this.state === 'rise' || this.finalStagger
         ? DRAGON.holdSpeed
-        : (DRAGON.swimSpeed * this.swimSpeedScale - this.bound * DRAGON.boundSlow) * (1 - 0.75 * this.grip);
+        : (DRAGON.swimSpeed * this.swimSpeedScale * this.chaseScale - this.bound * DRAGON.boundSlow) * (1 - 0.75 * this.grip);
     this.speed += (still - this.speed) * (1 - Math.exp(-1.6 * dt));
     this.s += this.speed * dt;
+    if (this.flinchTimer > 0) this.flinchTimer = Math.max(0, this.flinchTimer - dt);
+    if (this.tremorTimer > 0) this.tremorTimer = Math.max(0, this.tremorTimer - dt);
 
     const wantLift = this.finalStagger ? 1 : this.state === 'calm' && this.calmSink > 0.05 ? 0 : this.state === 'swim' || this.state === 'sink' ? 0 : 1;
     const rate = 1 / (wantLift > this.lift ? DRAGON.riseTime : this.state === 'calm' ? 6.0 : DRAGON.sinkTime);
@@ -102,12 +129,13 @@ export class DragonMotion {
     this.droop += (wantDroop - this.droop) * (1 - Math.exp(-3 * dt));
     const wantRecoil = this.state === 'aim' ? 6 : 0;
     this.recoil += (wantRecoil - this.recoil) * (1 - Math.exp(-(wantRecoil > 0 ? 4 : 9) * dt));
+    const slamTele = Math.max(RAGE.minTelegraph, ATTACKS.slamTelegraph * Math.pow(1 - RAGE.telegraphDropPerBind, this.bound) * this.telegraphScale);
     if (this.state === 'slam') {
-      if (this.clock < ATTACKS.slamTelegraph) {
-        this.slamLift = smooth(this.clock / ATTACKS.slamTelegraph);
+      if (this.clock < slamTele) {
+        this.slamLift = smooth(this.clock / slamTele);
         this.slamDip = 0;
       } else {
-        const dropT = Math.min(1, (this.clock - ATTACKS.slamTelegraph) / ATTACKS.slamDrop);
+        const dropT = Math.min(1, (this.clock - slamTele) / ATTACKS.slamDrop);
         this.slamLift = 1 - smooth(dropT);
         this.slamDip = smooth(dropT);
       }
@@ -140,10 +168,13 @@ export class DragonMotion {
   private think(target: Vector3): void {
     if (this.finalStagger) return;
     const c = this.clock;
-    const aimDur = this.aimTimeOverride ?? DRAGON.aimTime;
+    const rageScale = Math.pow(1 - RAGE.telegraphDropPerBind, this.bound) * this.telegraphScale;
+    const baseAim = this.aimTimeOverride ?? DRAGON.aimTime;
+    const aimDur = Math.max(RAGE.minTelegraph, baseAim * rageScale);
+    const swimMin = Math.max(1.0, DRAGON.swimMin * Math.pow(1 - RAGE.swimDropPerBind, this.bound));
     switch (this.state) {
       case 'swim':
-        if (this.allowRise && c > DRAGON.swimMin && this.pathY(this.s - DRAGON.neck * DRAGON.spacing * 0.73) < -11) {
+        if (this.allowRise && c > swimMin && this.pathY(this.s - DRAGON.neck * DRAGON.spacing * 0.73) < -11) {
           this.setState('rise');
         }
         break;
@@ -157,7 +188,7 @@ export class DragonMotion {
         if (c > aimDur) this.setState('fire');
         break;
       case 'fire': {
-        const total = 3 + this.bound;
+        const total = this.singleFireCycle ? 1 : 3 + this.bound;
         if (this.shots < total && c > this.shots * DRAGON.shotGap) {
           this.shots += 1;
           this.events.shoot(this.mouth, target);
@@ -174,7 +205,7 @@ export class DragonMotion {
         }
         break;
       case 'slam':
-        if (!this.slammed && c >= ATTACKS.slamTelegraph + ATTACKS.slamDrop) {
+        if (!this.slammed && c >= Math.max(RAGE.minTelegraph, ATTACKS.slamTelegraph * rageScale) + ATTACKS.slamDrop) {
           this.slammed = true;
           this.events.slamImpact?.(this.points[0]!);
           this.setState('sink');
@@ -225,6 +256,20 @@ export class DragonMotion {
     }
     const w = smooth(this.lift);
     if (w > 0) this.layNeck(w);
+    if (this.flinchTimer > 0) {
+      const k = this.flinchTimer / 0.45;
+      for (let i = 0; i < 8; i++) {
+        this.points[i]!.addScaledVector(this.flinchDir, k * (1 - i / 8) * 3.8);
+      }
+    }
+    if (this.tremorTimer > 0 && this.tremorSeg >= 0) {
+      const amp = Math.sin(this.time * 48) * 0.45 * Math.min(1, this.tremorTimer * 2);
+      for (let i = Math.max(0, this.tremorSeg - 4); i <= Math.min(DRAGON.segments - 1, this.tremorSeg + 4); i++) {
+        const fall = 1 - Math.abs(i - this.tremorSeg) / 5;
+        this.points[i]!.y += amp * fall;
+        this.points[i]!.x += amp * fall * 0.6;
+      }
+    }
 
     if (w > 0.4) this.tmp.subVectors(target, this.points[0]!).normalize();
     else this.tmp.subVectors(this.points[0]!, this.points[2]!).normalize();
