@@ -75,7 +75,15 @@ export class AppShell {
     this.statusBanner.textContent = copy.contextLost;
 
     this.root.append(this.title.element, this.pause.element, this.settings.element, this.about.element);
-    document.body.append(this.director.hud.element, this.root, this.playHint, this.loading.element, this.statusBanner);
+    document.body.append(
+      this.director.hud.element,
+      this.director.touch.element,
+      this.root,
+      this.playHint,
+      this.director.touch.rotateVeil,
+      this.loading.element,
+      this.statusBanner,
+    );
 
     this.director.onPauseRequest = () => {
       if (this.mode === 'play') this.pauseGame();

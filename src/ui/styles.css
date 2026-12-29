@@ -50,6 +50,10 @@ body {
   font-family: var(--font-body);
   font-size: calc(16px * var(--ui-scale));
   overflow: hidden;
+  overscroll-behavior: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -1212,6 +1216,161 @@ canvas#c {
   border-color: var(--c-bone);
   color: var(--c-bone);
   outline: none;
+}
+
+/* Kendali sentuh terlihat (khusus perangkat sentuh) */
+.touch-ui {
+  position: fixed;
+  inset: 0;
+  z-index: 25;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 220ms ease;
+}
+
+.touch-ui.is-active {
+  opacity: 1;
+}
+
+.touch-stick {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 112px;
+  height: 112px;
+  margin-left: -56px;
+  margin-top: -56px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(237, 227, 208, 0.42);
+  background: rgba(10, 13, 20, 0.14);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 140ms ease;
+}
+
+.touch-stick.is-active {
+  opacity: 1;
+}
+
+.touch-stick-knob {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 42px;
+  height: 42px;
+  margin-left: -21px;
+  margin-top: -21px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(242, 165, 65, 0.85);
+  background: rgba(242, 165, 65, 0.22);
+}
+
+.touch-cluster {
+  position: fixed;
+  right: max(18px, env(safe-area-inset-right));
+  bottom: max(18px, env(safe-area-inset-bottom));
+  width: 196px;
+  height: 184px;
+  pointer-events: none;
+}
+
+.touch-btn {
+  position: absolute;
+  border-radius: 50%;
+  border: 1.5px solid rgba(237, 227, 208, 0.58);
+  background: rgba(10, 13, 20, 0.36);
+  color: var(--c-bone);
+  font-family: var(--font-body);
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  pointer-events: auto;
+  touch-action: none;
+  -webkit-touch-callout: none;
+}
+
+.touch-btn.is-pressed {
+  background: rgba(242, 165, 65, 0.35);
+  border-color: var(--c-gold);
+}
+
+.touch-boost {
+  right: 6px;
+  bottom: 6px;
+  width: 82px;
+  height: 82px;
+  font-size: 15px;
+  border-color: rgba(242, 165, 65, 0.85);
+  color: var(--c-gold);
+}
+
+.touch-dash {
+  right: 104px;
+  bottom: 10px;
+  width: 54px;
+  height: 54px;
+}
+
+.touch-guard {
+  right: 10px;
+  bottom: 104px;
+  width: 54px;
+  height: 54px;
+}
+
+.touch-gust {
+  right: 106px;
+  bottom: 78px;
+  width: 50px;
+  height: 50px;
+}
+
+.touch-blaze {
+  right: 78px;
+  bottom: 132px;
+  width: 50px;
+  height: 50px;
+}
+
+.touch-btn.is-cool {
+  opacity: 0.42;
+}
+
+.touch-btn.is-ready {
+  border-color: var(--c-gold);
+  color: var(--c-gold);
+}
+
+.touch-btn.is-active {
+  background: rgba(242, 165, 65, 0.4);
+  color: var(--c-night);
+}
+
+.rotate-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  background: var(--c-night);
+  padding: 2rem;
+  text-align: center;
+}
+
+.rotate-veil.is-active {
+  display: flex;
+}
+
+.rotate-text {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(1.3rem, 4vw, 1.9rem);
+  color: var(--c-bone);
+  letter-spacing: 0.08em;
 }
 
 .hud-act-banner {

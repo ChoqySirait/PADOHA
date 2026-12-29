@@ -5,6 +5,7 @@ import { Autopilot } from '../game/autopilot';
 import { Session } from '../game/session';
 import { RenderEngine } from '../render/engine';
 import { Hud } from '../ui/hud';
+import { TouchControls } from '../ui/touch';
 import { AudioEngine, Sound, createLiveAudio } from './audio';
 import { getCopy } from './i18n';
 import { InputController } from './input';
@@ -16,6 +17,7 @@ import { AppSettings, SettingsStore } from './settings';
 export class Director {
   readonly session: Session;
   readonly hud: Hud;
+  readonly touch: TouchControls;
   paused = false;
   onPauseRequest?: () => void;
   onQuitToTitle?: () => void;
@@ -177,6 +179,9 @@ export class Director {
       () => this.play(1, this.session.campaign.difficulty),
       () => this.onQuitToTitle?.(),
     );
+    this.touch = new TouchControls(this.input, getCopy(store.current.locale), (portrait) => {
+      if (portrait && this.session.phase === 'playing' && !this.paused) this.onPauseRequest?.();
+    });
     this.applySettings(store.current);
     store.subscribe((s) => this.applySettings(s));
     const unlock = (): void => {
@@ -295,8 +300,11 @@ export class Director {
     if (s.phase !== 'idle' && !this.paused) {
       this.hud.setDevice(this.input.lastDevice);
       this.hud.update(s, dt);
+      this.touch.setVisible(s.phase === 'playing');
+      this.touch.update(s);
       this.updateMarker();
     } else {
+      this.touch.setVisible(false);
       this.hud.setMarker(false, 0, 0, 0, false, false, 0);
     }
     if (!this.audio) return;
@@ -430,6 +438,7 @@ export class Director {
     this.input.sensitivity = s.sensitivity;
     this.input.invertY = s.invertY;
     this.hud.setCopy(getCopy(s.locale).hud);
+    this.touch.setCopy(getCopy(s.locale));
     this.audio?.setVolumes(s.volume, s.musicVolume, s.effectsVolume);
   }
 }

@@ -163,9 +163,19 @@ export function parseQualityUrlParam(param: string | null): Exclude<QualityPrese
   }
 }
 
+function detectTouchDevice(): boolean {
+  if (typeof window === 'undefined') return false;
+  return 'ontouchstart' in window
+    || (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0)
+    || (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches);
+}
+
 export function loadStoredSettings(): AppSettings {
   const raw = readStorage(SETTINGS_STORAGE_KEY);
-  if (!raw) return createDefaultSettings();
+  if (!raw) {
+    const base = createDefaultSettings();
+    return detectTouchDevice() ? applyPreset(base, 'low') : base;
+  }
   try {
     return sanitizeSettings(JSON.parse(raw));
   } catch {

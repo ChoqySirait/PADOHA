@@ -25,6 +25,7 @@ export class InputController {
   sensitivity = 1;
   invertY = false;
   lastDevice: InputDevice = 'keyboard';
+  onStickChange?: (active: boolean, ox: number, oy: number, dx: number, dy: number) => void;
   readonly state: ControlState = { x: 0, y: 0, boost: false, dash: false, guard: false };
 
   private readonly keys = new Set<string>();
@@ -40,8 +41,7 @@ export class InputController {
   private stickY = 0;
   private stickStartX = 0;
   private stickStartY = 0;
-  private touchBoostId = -1;
-  private lastTap = -1e9;
+  private touchBoost = false;
   private padDash = false;
   private padGuard = false;
   private padGust = false;
@@ -62,10 +62,26 @@ export class InputController {
   readonly release = (): void => {
     this.keys.clear();
     this.mouseBoost = false;
-    this.stickId = this.touchBoostId = -1;
+    this.touchBoost = false;
+    this.stickId = -1;
     this.stickX = this.stickY = this.mouseX = this.mouseY = 0;
     this.dashQueued = this.guardQueued = this.gustQueued = this.blazeQueued = false;
+    this.onStickChange?.(false, 0, 0, 0, 0);
   };
+
+  setTouchBoost(down: boolean): void {
+    this.touchBoost = down;
+    if (down) this.lastDevice = 'touch';
+  }
+
+  triggerTouchAction(action: 'dash' | 'guard' | 'gust' | 'blaze'): void {
+    if (!this.enabled) return;
+    this.lastDevice = 'touch';
+    if (action === 'dash') this.dashQueued = true;
+    else if (action === 'guard') this.guardQueued = true;
+    else if (action === 'gust') this.gustQueued = true;
+    else this.blazeQueued = true;
+  }
 
   /** Mendeteksi tekan baru tombol Start gamepad (tetap aktif saat jeda). */
   pollStart(): boolean {
@@ -91,7 +107,7 @@ export class InputController {
       x = this.stickId >= 0 ? this.stickX : curve(this.mouseX);
       y = this.stickId >= 0 ? this.stickY : curve(this.mouseY);
     }
-    let boost = this.mouseBoost || this.touchBoostId >= 0 || k('ShiftLeft', 'ShiftRight') > 0;
+    let boost = this.mouseBoost || this.touchBoost || k('ShiftLeft', 'ShiftRight') > 0;
 
     const pad = typeof navigator.getGamepads === 'function' ? navigator.getGamepads().find((p) => p?.connected) : null;
     if (pad) {
@@ -154,17 +170,12 @@ export class InputController {
       return;
     }
     this.lastDevice = 'touch';
-    if (e.clientX < innerWidth * 0.5) {
+    if (e.clientX < innerWidth * 0.55) {
       this.stickId = e.pointerId;
       this.stickStartX = e.clientX;
       this.stickStartY = e.clientY;
       this.stickX = this.stickY = 0;
-    } else if (e.clientY < innerHeight * 0.5) {
-      this.guardQueued = true;
-    } else {
-      if (e.timeStamp - this.lastTap < 280) this.dashQueued = true;
-      this.lastTap = e.timeStamp;
-      this.touchBoostId = e.pointerId;
+      this.onStickChange?.(true, e.clientX, e.clientY, 0, 0);
     }
   };
 
@@ -174,8 +185,11 @@ export class InputController {
       this.mouseX = Math.max(-1, Math.min(1, (e.clientX - innerWidth / 2) / r));
       this.mouseY = Math.max(-1, Math.min(1, (innerHeight / 2 - e.clientY) / r));
     } else if (e.pointerId === this.stickId) {
-      this.stickX = curve(Math.max(-1, Math.min(1, (e.clientX - this.stickStartX) / 70)));
-      this.stickY = curve(Math.max(-1, Math.min(1, (this.stickStartY - e.clientY) / 70)));
+      const dx = Math.max(-64, Math.min(64, e.clientX - this.stickStartX));
+      const dy = Math.max(-64, Math.min(64, e.clientY - this.stickStartY));
+      this.stickX = curve(dx / 64);
+      this.stickY = curve(-dy / 64);
+      this.onStickChange?.(true, this.stickStartX, this.stickStartY, dx, dy);
     }
   };
 
@@ -187,7 +201,7 @@ export class InputController {
     if (e.pointerId === this.stickId) {
       this.stickId = -1;
       this.stickX = this.stickY = 0;
+      this.onStickChange?.(false, 0, 0, 0, 0);
     }
-    if (e.pointerId === this.touchBoostId) this.touchBoostId = -1;
   };
 }
