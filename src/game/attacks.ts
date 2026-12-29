@@ -62,6 +62,8 @@ export class AttackManager {
   readonly tail: TailState = { phase: 'idle', clock: 0, waitClock: 0, baseAngle: 0, angle: 0, blend: 0, hit: false };
   readonly vortex: VortexState = { phase: 'idle', clock: 0, x: 0, z: 0, hit: false };
   current: AttackKind = 'fire';
+  allowVortex = true;
+  telegraphScale = 1;
 
   private seqIndex = 0;
   private lastBound = 0;
@@ -159,8 +161,8 @@ export class AttackManager {
   }
 
   private sequenceFor(boundCount: number): readonly AttackKind[] {
-    if (boundCount >= 2) return SEQ_2;
-    if (boundCount === 1) return SEQ_1;
+    if (this.allowVortex && boundCount >= 2) return SEQ_2;
+    if (boundCount >= 1) return SEQ_1;
     return SEQ_0;
   }
 
@@ -192,7 +194,7 @@ export class AttackManager {
     } else if (this.current === 'tail') {
       dragon.allowRise = false;
     } else if (this.current === 'vortex') {
-      if (boundCount < 2) {
+      if (!this.allowVortex || boundCount < 2) {
         this.advance(dragon, flight, boundCount);
         return;
       }
@@ -263,7 +265,7 @@ export class AttackManager {
 
     this.tail.clock += dt;
     if (this.tail.phase === 'telegraph') {
-      if (this.tail.clock >= ATTACKS.tailTelegraph) {
+      if (this.tail.clock >= ATTACKS.tailTelegraph * this.telegraphScale) {
         this.tail.phase = 'sweep';
         this.tail.clock = 0;
         this.events.tailSweep(base);
@@ -330,7 +332,7 @@ export class AttackManager {
     dragon.allowRise = false;
     this.vortex.clock += dt;
     if (this.vortex.phase === 'telegraph') {
-      if (this.vortex.clock >= ATTACKS.vortexTelegraph) {
+      if (this.vortex.clock >= ATTACKS.vortexTelegraph * this.telegraphScale) {
         this.vortex.phase = 'active';
         this.vortex.clock = 0;
       }

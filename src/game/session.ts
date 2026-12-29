@@ -1,11 +1,13 @@
 import { Vector3 } from 'three';
+import { ACTS, ActId, DIFFICULTIES, Difficulty, GATE_WIND_BONUS } from '../config/acts';
 import { DRAGON, FLIGHT, KNOT_SEGMENTS, KNOT_TURNS, MAX_FEATHERS, ORBIT } from '../config/tuning';
-import { ROCKS } from '../config/world';
+import { ISLAND, ROCKS } from '../config/world';
 import { ControlState } from '../core/input';
 import { AttackKind, AttackManager } from './attacks';
+import { Campaign } from './campaign';
 import { DragonMotion, DragonState } from './dragon-motion';
 import { Fireball, FireballHit, FireballPool } from './fireballs';
-import { Flight, OrbitTarget } from './flight';
+import { Flight, OrbitAssist, OrbitTarget } from './flight';
 import { waveHeight } from './waves';
 import { WindingTracker } from './winding';
 
@@ -24,12 +26,20 @@ export interface SessionEvents {
   quakeImpact?(x: number, z: number): void;
   tailSweep?(at: Vector3): void;
   vortexStart?(at: Vector3): void;
+  actChange?(act: ActId): void;
+  gate?(index: number, at: Vector3): void;
+  act1Silence?(on: boolean): void;
+  act1Emerge?(): void;
+  hornPrompt?(): void;
+  hornStrike?(at: Vector3): void;
+  actFailed?(act: ActId): void;
 }
 
 export interface Knot extends OrbitTarget {
-  readonly segment: number;
+  segment: number;
   readonly tracker: WindingTracker;
   readonly last: Vector3;
+  enabled: boolean;
   bound: boolean;
   progress: number;
 }
@@ -38,15 +48,17 @@ export function bodyRadius(u: number): number {
   return 4.3 * Math.pow(Math.min(1, u * 9 + 0.5), 0.8) * Math.pow(1 - u, 0.55) + 0.05;
 }
 
-/** Satu permainan utuh: terbang, naga, serangan, ikatan, menang, dan kalah. */
+/** Satu permainan utuh: mode latihan (kompatibel tes) atau kampanye empat babak. */
 export class Session {
   readonly flight = new Flight();
   readonly dragon: DragonMotion;
   readonly fireballs = new FireballPool();
   readonly attacks: AttackManager;
+  readonly campaign = new Campaign();
   readonly knots: Knot[];
   phase: SessionPhase = 'idle';
   feathers: number = MAX_FEATHERS;
+  maxFeathers: number = MAX_FEATHERS;
   invulnerable = 0;
   time = 0;
   playTime = 0;
@@ -58,7 +70,8 @@ export class Session {
   private readonly velocity = new Vector3();
   private readonly idleTarget = new Vector3(-95, 10, -6);
   private readonly tmp = new Vector3();
-  private readonly boundFlags: boolean[] = [];
+  private readonly boundFlags: boolean[] = [false, false, false, false];
+  private readonly assist: OrbitAssist = { reachBonus: 0, pull: 0.22, turnRate: ORBIT.turnRate };
 
   constructor(private readonly events: SessionEvents) {
     this.attacks = new AttackManager({
@@ -79,38 +92,80 @@ export class Session {
     this.knots = KNOT_SEGMENTS.map((segment) => {
       const radius = bodyRadius(segment / (DRAGON.segments - 1));
       return {
-        segment, radius, bound: false, active: false, progress: 0,
+        segment, radius, halfLength: ORBIT.halfLength, enabled: false, bound: false, active: false, progress: 0,
         center: new Vector3(), axis: new Vector3(1, 0, 0), velocity: new Vector3(), last: new Vector3(),
         tracker: new WindingTracker(radius + ORBIT.minGap, radius + ORBIT.reach, ORBIT.halfLength, 0.9),
       };
     });
+    this.configurePracticeKnots();
     this.dragon.step(1 / 60, this.idleTarget);
     this.updateKnots(0);
   }
 
-  get boundCount(): number {
+  get enabledKnotCount(): number {
     let n = 0;
-    for (const k of this.knots) if (k.bound) n += 1;
+    for (const k of this.knots) if (k.enabled) n += 1;
     return n;
   }
 
-  start(x: number, y: number, z: number, yaw: number): void {
+  get boundCount(): number {
+    let n = 0;
+    for (const k of this.knots) if (k.enabled && k.bound) n += 1;
+    return n;
+  }
+
+  /**
+   * Tanpa argumen kelima: mode latihan (3 ikatan lama, kompatibel tes).
+   * Dengan act 1..4: mode kampanye empat babak.
+   */
+  start(x: number, y: number, z: number, yaw: number, act?: ActId, difficulty: Difficulty = 'normal'): void {
     this.flight.reset(x, y, z, yaw);
-    this.fireballs.clear();
-    for (const k of this.knots) {
-      k.bound = false;
-      k.progress = 0;
-      k.tracker.reset();
-      k.tracker.turns = KNOT_TURNS[0];
-    }
-    this.feathers = MAX_FEATHERS;
-    this.invulnerable = 2;
     this.playTime = 0;
-    this.stormGoal = 1.35;
-    this.dragon.bound = 0;
-    this.attacks.clear(this.dragon);
-    this.dragon.setState('sink');
+    this.campaign.configure(act ?? null, difficulty, true);
+    const diff = DIFFICULTIES[difficulty];
+    this.maxFeathers = diff.feathers;
+    this.assist.reachBonus = diff.orbitReachBonus;
+    this.assist.pull = diff.orbitPull;
+    this.assist.turnRate = diff.orbitTurnRate;
+    if (act === undefined) {
+      this.enterPractice();
+    } else {
+      this.enterAct(act);
+    }
     this.setPhase('playing');
+  }
+
+  /** Berpindah ke babak berikutnya tanpa memutus kendali pemain. */
+  enterAct(act: ActId): void {
+    const cfg = ACTS[act];
+    const diff = DIFFICULTIES[this.campaign.difficulty];
+    this.campaign.configure(act, this.campaign.difficulty, false);
+    this.fireballs.clear();
+    this.attacks.clear(this.dragon);
+    this.attacks.allowVortex = cfg.allowVortex;
+    this.attacks.telegraphScale = diff.telegraphScale;
+    this.feathers = this.maxFeathers;
+    this.invulnerable = 2.0;
+    this.stormGoal = cfg.storm;
+    this.dragon.bound = 0;
+    this.dragon.grip = 0;
+    this.dragon.swimSpeedScale = cfg.swimSpeedScale;
+    this.dragon.aimTimeOverride = cfg.aimTime;
+    this.dragon.noShootRise = false;
+    this.dragon.finalStagger = false;
+    this.dragon.calmSink = 0;
+    this.dragon.allowRise = cfg.allowRise;
+    this.applyKnotSpecs(cfg.knots);
+    if (act === 1) {
+      this.dragon.setState('swim');
+      this.campaign.syncGates(this.time, this.storm, this.dragon);
+    } else if (act === 2 || act === 3) {
+      this.dragon.setState('swim');
+    } else {
+      this.dragon.setState('calm');
+    }
+    this.updateKnots(0);
+    this.events.actChange?.(act);
   }
 
   stop(): void {
@@ -118,7 +173,13 @@ export class Session {
     this.attacks.clear(this.dragon);
     this.stormGoal = 1;
     this.dragon.bound = 0;
-    for (const k of this.knots) k.bound = false;
+    this.dragon.swimSpeedScale = 1;
+    this.dragon.aimTimeOverride = null;
+    this.dragon.noShootRise = false;
+    this.dragon.finalStagger = false;
+    this.dragon.calmSink = 0;
+    this.campaign.configure(null, 'normal', true);
+    this.configurePracticeKnots();
     this.dragon.setState('pose');
     this.setPhase('idle');
   }
@@ -132,29 +193,66 @@ export class Session {
     this.updateKnots(dt);
     if (!flying) return;
 
-    if (this.phase === 'playing') this.playTime += dt;
+    if (this.phase === 'playing') {
+      this.playTime += dt;
+      this.campaign.stats.actTime += dt;
+      this.campaign.stats.totalTime += dt;
+    }
     this.invulnerable = Math.max(0, this.invulnerable - dt);
     this.active = this.nearestKnot();
     const wasDashing = this.flight.dashing;
-    this.flight.step(dt, input, this.time, this.storm, this.active);
+    this.flight.step(dt, input, this.time, this.storm, this.active, this.assist);
     if (this.flight.dashing && !wasDashing) this.events.dash();
     this.velocity.subVectors(this.flight.position, this.flight.previous).divideScalar(dt);
     this.collideBody();
     if (this.phase !== 'playing') return;
 
+    const stage = this.campaign.stage;
+    if (stage === 'gates') {
+      this.campaign.stepGates(
+        dt, this.time, this.storm, this.flight, this.dragon,
+        (idx, at) => {
+          this.flight.wind = Math.min(FLIGHT.windMax, this.flight.wind + GATE_WIND_BONUS);
+          this.events.gate?.(idx, at);
+        },
+        () => this.events.act1Silence?.(true),
+      );
+      return;
+    }
+    if (stage === 'roar') {
+      this.campaign.stepRoar(
+        dt, this.dragon,
+        () => {
+          this.events.act1Silence?.(false);
+          this.events.act1Emerge?.();
+        },
+        () => this.enterAct(2),
+      );
+      return;
+    }
+    if (stage === 'hornFinale') {
+      this.campaign.stepHornFinale(this.flight, this.dragon, (at) => {
+        this.events.hornStrike?.(at);
+        this.enterAct(4);
+      });
+      return;
+    }
+    if (stage === 'island') {
+      this.dragon.calmSink = Math.min(1, this.campaign.islandRise * 0.85);
+      this.campaign.stepIsland(dt, () => {
+        this.setPhase('won');
+      });
+      return;
+    }
+
     this.attacks.step(
-      dt,
-      this.time,
-      this.storm,
-      this.boundCount,
-      this.dragon,
-      this.flight,
+      dt, this.time, this.storm, this.boundCount, this.dragon, this.flight,
       this.flight.dashing || this.invulnerable > 0,
     );
     if (this.phase !== 'playing') return;
 
     for (const k of this.knots) {
-      if (k.bound) continue;
+      if (!k.enabled || k.bound) continue;
       if (k.active) k.progress = k.tracker.update(this.flight.position, k.center, k.axis, dt);
       else if (k.progress > 0) k.progress = k.tracker.decay(dt);
       if (k.progress >= 1) this.bind(k);
@@ -166,32 +264,107 @@ export class Session {
     );
   }
 
+  private enterPractice(): void {
+    this.fireballs.clear();
+    this.attacks.clear(this.dragon);
+    this.attacks.allowVortex = true;
+    this.attacks.telegraphScale = 1;
+    this.feathers = MAX_FEATHERS;
+    this.maxFeathers = MAX_FEATHERS;
+    this.invulnerable = 2;
+    this.stormGoal = 1.35;
+    this.dragon.bound = 0;
+    this.dragon.swimSpeedScale = 1;
+    this.dragon.aimTimeOverride = null;
+    this.dragon.noShootRise = false;
+    this.dragon.finalStagger = false;
+    this.dragon.calmSink = 0;
+    this.dragon.allowRise = true;
+    this.configurePracticeKnots();
+    this.dragon.setState('sink');
+    this.updateKnots(0);
+  }
+
+  private configurePracticeKnots(): void {
+    const segs = [17, 61, 108];
+    for (let i = 0; i < this.knots.length; i++) {
+      const k = this.knots[i]!;
+      k.enabled = i < segs.length;
+      if (k.enabled) {
+        k.segment = segs[i]!;
+        k.radius = bodyRadius(k.segment / (DRAGON.segments - 1));
+        k.halfLength = ORBIT.halfLength;
+        k.tracker.halfLength = ORBIT.halfLength;
+        k.tracker.turns = KNOT_TURNS[0];
+      }
+      k.bound = false;
+      k.progress = 0;
+      k.tracker.reset();
+    }
+  }
+
+  private applyKnotSpecs(specs: readonly { segment: number; turns: number; halfLength: number }[]): void {
+    for (let i = 0; i < this.knots.length; i++) {
+      const k = this.knots[i]!;
+      const spec = specs[i];
+      k.bound = false;
+      k.progress = 0;
+      k.tracker.reset();
+      if (spec) {
+        k.enabled = true;
+        k.segment = spec.segment;
+        k.radius = bodyRadius(k.segment / (DRAGON.segments - 1));
+        k.halfLength = spec.halfLength;
+        k.tracker.halfLength = spec.halfLength;
+        k.tracker.turns = spec.turns;
+      } else {
+        k.enabled = false;
+      }
+    }
+  }
+
   private bind(k: Knot): void {
     k.bound = true;
     k.progress = 1;
     const n = this.boundCount;
-    for (const other of this.knots) if (!other.bound) other.tracker.turns = KNOT_TURNS[Math.min(n, KNOT_TURNS.length - 1)]!;
+    if (this.campaign.act === null) {
+      for (const other of this.knots) {
+        if (other.enabled && !other.bound) other.tracker.turns = KNOT_TURNS[Math.min(n, KNOT_TURNS.length - 1)]!;
+      }
+      this.stormGoal = 1.35 + n * 0.2;
+    }
     this.dragon.bound = n;
-    this.stormGoal = 1.35 + n * 0.2;
-    if (n === 2) this.feathers = Math.min(MAX_FEATHERS, this.feathers + 1);
+    if (n === 2) this.feathers = Math.min(this.maxFeathers, this.feathers + 1);
     this.events.bound(n, k.center);
-    if (n === this.knots.length) {
+    if (n >= this.enabledKnotCount) {
       this.fireballs.clear();
       this.attacks.clear(this.dragon);
-      this.stormGoal = 0.7;
-      this.dragon.setState('calm');
-      this.setPhase('won');
+      if (this.campaign.act === 2) {
+        this.enterAct(3);
+      } else if (this.campaign.act === 3) {
+        this.campaign.startHornFinale(this.dragon);
+        this.events.hornPrompt?.();
+      } else {
+        this.stormGoal = 0.7;
+        this.dragon.setState('calm');
+        this.setPhase('won');
+      }
     }
   }
 
   private damagePlayer(): void {
     this.feathers -= 1;
     this.invulnerable = FLIGHT.invulnerable;
+    this.campaign.stats.hits += 1;
     this.events.hurt(this.feathers);
     if (this.feathers <= 0) {
       this.fireballs.clear();
       this.attacks.clear(this.dragon);
-      this.setPhase('lost');
+      if (this.campaign.act !== null) {
+        this.events.actFailed?.(this.campaign.act);
+      } else {
+        this.setPhase('lost');
+      }
     }
   }
 
@@ -209,23 +382,24 @@ export class Session {
 
   private updateKnots(dt: number): void {
     const pts = this.dragon.points;
-    for (const k of this.knots) {
+    for (let i = 0; i < this.knots.length; i++) {
+      const k = this.knots[i]!;
       k.last.copy(k.center);
       k.center.copy(pts[k.segment]!);
       k.axis.subVectors(pts[k.segment + 1]!, pts[k.segment - 1]!).normalize();
       if (dt > 0) k.velocity.subVectors(k.center, k.last).divideScalar(dt);
       const water = waveHeight(k.center.x, k.center.z, this.time, this.storm);
-      k.active = !k.bound && k.center.y > water + 2;
+      k.active = k.enabled && !k.bound && k.center.y > water + 2;
+      this.boundFlags[i] = k.enabled && k.bound;
     }
     this.dragon.boundMask = this.boundFlags;
-    for (let i = 0; i < this.knots.length; i++) this.boundFlags[i] = this.knots[i]!.bound;
   }
 
   private nearestKnot(): Knot | null {
     let best: Knot | null = null;
     let bestD = Infinity;
     for (const k of this.knots) {
-      if (!k.active) continue;
+      if (!k.enabled || !k.active) continue;
       const d = k.center.distanceToSquared(this.flight.position);
       if (d < bestD) {
         bestD = d;
@@ -235,7 +409,6 @@ export class Session {
     return best;
   }
 
-  /** Batu karang mendorong burung ke samping; puncaknya bisa dilewati. */
   private collideRocks(p: Vector3): void {
     for (const [x, z, r, h] of ROCKS) {
       if (p.y > h + 1) continue;
@@ -253,12 +426,26 @@ export class Session {
     }
   }
 
-  /** Menyentuh badan naga mendorong burung keluar tanpa mengurangi bulu. */
+  /** Tabrakan sederhana kerucut pulau Babak 4. */
+  private collideIsland(p: Vector3): void {
+    const rise = this.campaign.islandRise;
+    if (rise <= 0.05) return;
+    const dx = p.x - ISLAND.x;
+    const dz = p.z - ISLAND.z;
+    const d = Math.hypot(dx, dz);
+    const k = rise * rise * (3 - 2 * rise);
+    const topY = ISLAND.height - ISLAND.depth * (1 - k) - 1;
+    if (d >= ISLAND.radius || topY <= 0) return;
+    const groundY = Math.max(0, (1 - d / ISLAND.radius) * ISLAND.height - ISLAND.depth * (1 - k) - 1);
+    const minY = groundY + 2.4;
+    if (p.y < minY) p.y = minY;
+  }
+
   private collideBody(): void {
     const pts = this.dragon.points;
     const p = this.flight.position;
     this.collideRocks(p);
-    // Moncong diperlakukan sebagai bola terpisah di depan kepala.
+    this.collideIsland(p);
     this.tmp.copy(pts[0]!).addScaledVector(this.dragon.look, 6).sub(p).negate();
     const snout = this.tmp.length();
     if (snout < 5) p.addScaledVector(this.tmp.divideScalar(Math.max(snout, 1e-3)), 5 - snout);

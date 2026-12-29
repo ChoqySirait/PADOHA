@@ -20,6 +20,10 @@ export class Hud {
   private readonly knots: HTMLElement[] = [];
   private readonly hint: HTMLElement;
   private readonly banner: HTMLElement;
+  private readonly actBanner: HTMLElement;
+  private readonly actTitle: HTMLElement;
+  private readonly actLine: HTMLElement;
+  private readonly retryFade: HTMLElement;
   private readonly vignette: HTMLElement;
   private readonly marker: HTMLElement;
   private readonly markerArrow: HTMLElement;
@@ -34,6 +38,8 @@ export class Hud {
   private attackHintUntil = 0;
   private readonly seenAttacks = new Set<string>();
   private bannerUntil = 0;
+  private actBannerUntil = 0;
+  private retryFadeVal = 0;
   private hurt = 0;
   private lastDist = -1;
   private boosted = false;
@@ -56,6 +62,10 @@ export class Hud {
     const right = el('hud-knots', this.element);
     for (let i = 0; i < knotCount; i++) this.knots.push(el('hud-knot', right, 'span'));
     this.banner = el('hud-banner', this.element);
+    this.actBanner = el('hud-act-banner', this.element);
+    this.actTitle = el('hud-act-title', this.actBanner, 'h2');
+    this.actLine = el('hud-act-line', this.actBanner, 'p');
+    this.retryFade = el('hud-retry-fade', this.element);
     this.marker = el('hud-marker', this.element);
     this.markerArrow = el('hud-marker-arrow', this.marker, 'span');
     el('hud-marker-diamond', this.marker, 'span');
@@ -82,6 +92,9 @@ export class Hud {
     this.boosted = this.guarded = false;
     this.seenKnot = 0;
     this.bannerUntil = 0;
+    this.actBannerUntil = 0;
+    this.retryFadeVal = 0;
+    this.retryFade.style.opacity = '0';
     this.attackHintUntil = 0;
     this.seenAttacks.clear();
     this.lastDist = -1;
@@ -112,8 +125,21 @@ export class Hud {
     this.hurt = 1;
   }
 
-  bound(n: number): void {
-    this.banner.textContent = this.copy.bound[n - 1] ?? '';
+  showActBanner(name: string, line: string): void {
+    this.actTitle.textContent = name;
+    this.actLine.textContent = line;
+    this.actBanner.classList.add('is-active');
+    this.actBannerUntil = performance.now() + 3000;
+  }
+
+  setRetryFade(opacity: number): void {
+    this.retryFadeVal = Math.max(0, Math.min(1, opacity));
+    this.retryFade.style.opacity = this.retryFadeVal.toFixed(3);
+  }
+
+  bound(n: number, total = 3): void {
+    const idx = n >= total ? this.copy.bound.length - 1 : Math.min(n - 1, this.copy.bound.length - 1);
+    this.banner.textContent = this.copy.bound[Math.max(0, idx)] ?? '';
     this.bannerUntil = performance.now() + 2600;
   }
 
@@ -123,7 +149,7 @@ export class Hud {
     const m = Math.floor(s.playTime / 60);
     const sec = Math.floor(s.playTime % 60).toString().padStart(2, '0');
     this.endTitle.textContent = won ? this.copy.won : this.copy.lost;
-    this.endStats.textContent = `${this.copy.time} ${m}:${sec}  ·  ${this.copy.knots} ${s.boundCount}/${s.knots.length}  ·  ${this.copy.feathers} ${Math.max(0, s.feathers)}`;
+    this.endStats.textContent = `${this.copy.time} ${m}:${sec}  ·  ${this.copy.knots} ${s.boundCount}/${s.enabledKnotCount}  ·  ${this.copy.feathers} ${Math.max(0, s.feathers)}`;
     this.again.textContent = this.copy.again;
     this.end.classList.add('is-active');
     this.again.focus({ preventScroll: true });
@@ -131,19 +157,25 @@ export class Hud {
 
   update(s: Session, dt: number): void {
     const f = s.flight;
-    this.feathers.forEach((e, i) => e.classList.toggle('is-lost', i >= s.feathers));
+    this.feathers.forEach((e, i) => {
+      e.style.display = i < s.maxFeathers ? '' : 'none';
+      e.classList.toggle('is-lost', i >= s.feathers);
+    });
     this.wind.style.transform = `scaleX(${(f.wind / FLIGHT.windMax).toFixed(3)})`;
     this.windWrap.classList.toggle('is-busy', f.wind < FLIGHT.windMax - 1);
     this.windWrap.classList.toggle('is-fast', f.skimming);
     this.knots.forEach((e, i) => {
       const k = s.knots[i]!;
+      e.style.display = k.enabled ? '' : 'none';
       e.style.setProperty('--p', k.bound ? '1' : k.progress.toFixed(3));
       e.classList.toggle('is-bound', k.bound);
       e.classList.toggle('is-open', k.active);
     });
     this.hurt = Math.max(0, this.hurt - dt * 1.6);
     this.vignette.style.opacity = this.hurt.toFixed(3);
-    this.banner.classList.toggle('is-active', performance.now() < this.bannerUntil);
+    const now = performance.now();
+    this.banner.classList.toggle('is-active', now < this.bannerUntil);
+    this.actBanner.classList.toggle('is-active', now < this.actBannerUntil);
 
     this.boosted ||= f.boosting;
     this.guarded ||= f.guarding;
@@ -151,7 +183,10 @@ export class Hud {
     const fire = s.fireballs.items.some((b) => b.active && !b.returned);
     let text = '';
     if (s.phase === 'playing') {
-      if (performance.now() < this.attackHintUntil) text = this.attackHintText;
+      if (s.campaign.stage === 'gates') text = this.copy.gateHint;
+      else if (s.campaign.stage === 'hornFinale') text = this.copy.hornHint;
+      else if (s.campaign.stage === 'island' || s.campaign.stage === 'roar') text = '';
+      else if (now < this.attackHintUntil) text = this.attackHintText;
       else if (s.playTime < 4) text = this.copy.steer;
       else if (!this.boosted) text = this.copy.boost;
       else if (fire && !this.guarded) text = this.copy.guard;

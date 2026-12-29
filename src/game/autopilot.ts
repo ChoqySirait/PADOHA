@@ -9,8 +9,44 @@ export class Autopilot {
 
   drive(s: Session, out: ControlState): ControlState {
     const f = s.flight;
-    const k = s.active;
+    const c = s.campaign;
     out.boost = out.dash = out.guard = false;
+
+    if (c.stage === 'gates') {
+      this.to.copy(c.gatePos).sub(f.position);
+      const dist = this.to.length();
+      const wantYaw = Math.atan2(this.to.x, -this.to.z);
+      const dy = Math.atan2(Math.sin(wantYaw - f.yaw), Math.cos(wantYaw - f.yaw));
+      const wantPitch = Math.asin(Math.max(-1, Math.min(1, this.to.y / Math.max(dist, 1))));
+      out.x = Math.max(-1, Math.min(1, dy * 2.2));
+      out.y = Math.max(-1, Math.min(1, (wantPitch - f.pitch) * 2.8));
+      out.boost = dist > 28 && f.wind > 30;
+      return out;
+    }
+    if (c.stage === 'roar' || c.stage === 'island') {
+      this.to.set(Math.cos(s.time * 0.25) * 90, 26, -135 + Math.sin(s.time * 0.25) * 90).sub(f.position);
+      const dist = this.to.length();
+      const wantYaw = Math.atan2(this.to.x, -this.to.z);
+      const dy = Math.atan2(Math.sin(wantYaw - f.yaw), Math.cos(wantYaw - f.yaw));
+      const wantPitch = Math.asin(Math.max(-1, Math.min(1, this.to.y / Math.max(dist, 1))));
+      out.x = Math.max(-1, Math.min(1, dy * 2));
+      out.y = Math.max(-1, Math.min(1, (wantPitch - f.pitch) * 2.5));
+      return out;
+    }
+    if (c.stage === 'hornFinale') {
+      this.to.copy(c.hornTarget).sub(f.position);
+      const dist = this.to.length();
+      const wantYaw = Math.atan2(this.to.x, -this.to.z);
+      const dy = Math.atan2(Math.sin(wantYaw - f.yaw), Math.cos(wantYaw - f.yaw));
+      const wantPitch = Math.asin(Math.max(-1, Math.min(1, this.to.y / Math.max(dist, 1))));
+      out.x = Math.max(-1, Math.min(1, dy * 2.4));
+      out.y = Math.max(-1, Math.min(1, (wantPitch - f.pitch) * 2.8));
+      out.boost = dist > 18;
+      if (dist < 24 && Math.abs(dy) < 0.35) out.dash = true;
+      return out;
+    }
+
+    const k = s.active;
 
     const vortex = s.attacks.vortex;
     const vDist = Math.hypot(f.position.x - vortex.x, f.position.z - vortex.z);

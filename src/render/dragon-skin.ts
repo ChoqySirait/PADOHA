@@ -37,7 +37,7 @@ vec3 lightSkin(vec3 al, vec3 n, vec3 ng, vec3 w, float rough, float ao, float we
 
 export const BODY_FRAG = /* glsl */ `
 ${SKIN_LIGHT_GLSL}
-uniform vec4 uKnots[3];
+uniform vec4 uKnots[4];
 varying vec3 vW, vN, vT;
 varying vec2 vUv2;
 varying float vSpike;
@@ -90,7 +90,7 @@ void main() {
   float crack = smoothstep(0.56, 0.74, vein) * (1.0 - belly * 0.55) * (1.0 - step(0.5, vSpike));
   float pulse = 0.55 + 0.45 * sin(vUv2.x * 38.0 + uTime * 1.9);
   float cold = 0.0;
-  for (int i = 0; i < 3; i++) cold = max(cold, uKnots[i].w * smoothstep(0.13, 0.05, abs(vUv2.x - uKnots[i].x)));
+  for (int i = 0; i < 4; i++) cold = max(cold, uKnots[i].w * smoothstep(0.13, 0.05, abs(vUv2.x - uKnots[i].x)));
   float heat = gap * crack * pulse * uHeat * (1.0 - cold);
   c += vec3(6.5, 1.25, 0.14) * heat + vec3(0.42, 0.06, 0.008) * crack * (1.0 - cold) * uHeat * 0.35;
   c = mix(c, c * vec3(0.72, 0.76, 0.82) + 0.012, cold * 0.7);

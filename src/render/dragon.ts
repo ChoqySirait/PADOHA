@@ -128,7 +128,7 @@ export class PadohaDragon {
     scene.add(this.body, this.spikes, this.head.group);
   }
 
-  update(motion: DragonMotion, time: number, dt: number): void {
+  update(motion: DragonMotion, time: number, dt: number, knotSegments?: readonly number[]): void {
     const pts = motion.points;
     const n = SPINE_SEGMENTS;
     let hits = 0;
@@ -179,6 +179,8 @@ export class PadohaDragon {
     this.uHeat.value += ((alive === 1 ? 1 + motion.charge * 0.8 : alive) - this.uHeat.value) * k;
     this.head.eyes.uniforms.uGlow!.value += (Math.max(0.03, alive) - this.head.eyes.uniforms.uGlow!.value) * k;
     this.uKnots.value.forEach((v, i) => {
+      const seg = knotSegments?.[i];
+      if (seg !== undefined) v.x = seg / (SPINE_SEGMENTS - 1);
       v.w += ((motion.boundMask[i] ? 1 : 0) - v.w) * k;
     });
   }

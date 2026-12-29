@@ -12,14 +12,14 @@ export class WindingTracker {
   constructor(
     private readonly minRadius: number,
     private readonly maxRadius: number,
-    private readonly halfLength: number,
+    public halfLength: number,
     private readonly decayPerSecond = 1.5,
     /** Jumlah lilitan sampai terikat. */
     public turns: number = 1,
   ) {}
 
   /** axis harus ternormalisasi. Mengembalikan progres 0..1. */
-  update(player: Vector3, center: Vector3, axis: Vector3, dt: number): number {
+  update(player: Vector3, center: Vector3, axis: Vector3, dt: number, mult = 1): number {
     this.radial.subVectors(player, center);
     const along = this.radial.dot(axis);
     this.radial.addScaledVector(axis, -along);
@@ -35,7 +35,7 @@ export class WindingTracker {
     this.radial.divideScalar(r);
     if (this.hasPrev) {
       const sin = this.cross.crossVectors(this.prev, this.radial).dot(axis);
-      this.angle += Math.atan2(sin, this.prev.dot(this.radial));
+      this.angle += Math.atan2(sin, this.prev.dot(this.radial)) * mult;
     }
     this.prev.copy(this.radial);
     this.hasPrev = true;

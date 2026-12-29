@@ -10,6 +10,7 @@ import { CalderaRing } from './caldera';
 import { CameraRig } from './camera';
 import { PadohaDragon } from './dragon';
 import { Effects } from './effects';
+import { CampaignGates } from './gates';
 import { KnotRings } from './knots';
 import { Flock, Land } from './land';
 import { MoodBlender, MoodName } from './moods';
@@ -72,6 +73,7 @@ export class RenderEngine {
   private readonly water: CalderaWater;
   private readonly particles: ParticleField;
   private readonly knots: KnotRings;
+  private readonly gates: CampaignGates;
   private readonly land: Land;
   private readonly flock: Flock;
   private readonly rain: Rain;
@@ -80,6 +82,7 @@ export class RenderEngine {
   private readonly post: HdrPipeline;
   private readonly adaptive = new AdaptiveQualityController();
   private readonly birdPos = new Vector3();
+  private readonly knotSegs = [0, 0, 0, 0];
   private readonly ripple = createWaterTexture();
   private readonly puff = createPuffTexture();
   /** Tidak ikut dipantulkan air. */
@@ -116,6 +119,7 @@ export class RenderEngine {
       uBird: this.bird.uBird, uFire: this.dragon.uFire, crossings: this.dragon.crossings,
     }, w, this.values.reflections);
     this.knots = new KnotRings(this.scene, session);
+    this.gates = new CampaignGates(this.scene);
     this.land = new Land(this.scene, this.shared);
     this.flock = new Flock(this.scene, this.shared);
     this.rain = new Rain(this.scene, this.shared);
@@ -190,9 +194,21 @@ export class RenderEngine {
     this.bird.setVisible(flying && s.phase !== 'lost');
     if (this.bird.update(s, dt, this.birdPos) && flying) this.onFlap();
     if (!flying) this.bird.uBird.value.set(0, -500, 0);
-    this.dragon.update(s.dragon, s.time, dt);
+    for (let i = 0; i < 4; i++) this.knotSegs[i] = s.knots[i]?.segment ?? 0;
+    this.dragon.update(s.dragon, s.time, dt, this.knotSegs);
     this.updateFireLights();
     this.knots.update(s, dt);
+    this.gates.update(s, this.cameraRig.camera.position, dt);
+    const rise = s.campaign.islandRise;
+    if (s.campaign.stage === 'island') {
+      this.setIslandRise(rise);
+      if (rise > 0.01 && rise < 0.99) {
+        this.effects.shake = Math.max(this.effects.shake, 0.14);
+        this.effects.islandShore(dt, this.land.shore);
+      }
+    } else if (this.land.shore > 0) {
+      this.setIslandRise(0);
+    }
     this.cameraRig.update(dt, s, this.birdPos, s.time, this.effects.shake);
     this.effects.update(dt, s, this.dragon, this.cameraRig.camera.position, s.phase === 'playing' || s.phase === 'won');
 
@@ -228,7 +244,7 @@ export class RenderEngine {
   dispose(): void {
     this.canvas.removeEventListener('webglcontextlost', this.handleContextLost);
     this.canvas.removeEventListener('webglcontextrestored', this.handleContextRestored);
-    for (const part of [this.sky, this.caldera, this.dragon, this.bird, this.water, this.knots, this.land, this.flock, this.rain, this.particles, this.mirror, this.post, this.ripple, this.puff, this.renderer]) {
+    for (const part of [this.sky, this.caldera, this.dragon, this.bird, this.water, this.knots, this.gates, this.land, this.flock, this.rain, this.particles, this.mirror, this.post, this.ripple, this.puff, this.renderer]) {
       part.dispose();
     }
   }

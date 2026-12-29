@@ -49,8 +49,8 @@ export const ATTACKS = {
   vortexHitHeight: 6,
 } as const;
 
-/** Leher, lengkung pertama, dan lengkung kedua: semuanya di atas air saat leher terangkat. */
-export const KNOT_SEGMENTS = [17, 61, 108] as const;
+/** Empat ruas potensial ikat: leher atas, leher bawah, lengkung pertama, dan lengkung kedua. */
+export const KNOT_SEGMENTS = [17, 61, 108, 8] as const;
 /** Lilitan yang dibutuhkan ikatan pertama, kedua, dan ketiga. */
 export const KNOT_TURNS = [2, 3, 4] as const;
 export const MAX_FEATHERS = 5;

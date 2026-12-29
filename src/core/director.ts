@@ -1,4 +1,5 @@
 import { Vector3 } from 'three';
+import { ACTS, ActId, Difficulty, RETRY_FADE_SECONDS } from '../config/acts';
 import { Autopilot } from '../game/autopilot';
 import { Session } from '../game/session';
 import { RenderEngine } from '../render/engine';
@@ -7,6 +8,7 @@ import { AudioEngine, Sound, createLiveAudio } from './audio';
 import { getCopy } from './i18n';
 import { InputController } from './input';
 import { createRng } from './rng';
+import { recordActReached } from './save';
 import { AppSettings, SettingsStore } from './settings';
 
 /** Menghubungkan aturan permainan dengan gambar, suara, dan HUD. */
@@ -21,6 +23,8 @@ export class Director {
   private readonly bot = new Autopilot();
   private readonly rnd: () => number;
   private slow = 0;
+  private retryAct: ActId | null = null;
+  private retryTimer = 0;
   private bolt = 0;
   private nextBolt = 9;
   private thunderIn = 0;
@@ -75,15 +79,48 @@ export class Director {
       },
       bound: (n, at) => {
         this.engine.effects.bound(at);
-        this.audio?.play(n === this.session.knots.length ? 'win' : 'bound');
-        if (n === this.session.knots.length) this.audio?.play('bound');
-        this.hud.bound(n);
+        const total = this.session.enabledKnotCount;
+        this.audio?.play(n === total ? 'win' : 'bound');
+        if (n === total) this.audio?.play('bound');
+        this.hud.bound(n, total);
         this.slow = 0.55;
       },
       dash: () => this.audio?.play('dash'),
       bump: (at) => {
         this.sound('bump', at);
         this.engine.effects.shake = Math.max(this.engine.effects.shake, 0.4);
+      },
+      actChange: (act) => {
+        recordActReached(act);
+        const cfg = ACTS[act];
+        this.engine?.setMood(cfg.mood, cfg.moodSeconds);
+        if (act !== 4) this.engine?.setIslandRise(0);
+        const ac = getCopy(this.store.current.locale).acts[act];
+        this.hud.showActBanner(ac.name, ac.line);
+      },
+      gate: (_idx, at) => {
+        this.engine.effects.gateBurst(at);
+        this.audio?.play('select');
+      },
+      act1Emerge: () => {
+        const d = this.session.dragon;
+        this.sound('roar', d.points[0]!, 1.2);
+        this.engine.effects.roar(d.mouth, d.look);
+      },
+      hornPrompt: () => {
+        const d = this.session.dragon;
+        this.sound('roar', d.points[0]!, 1.1);
+      },
+      hornStrike: (at) => {
+        this.engine.effects.bound(at);
+        this.audio?.play('win');
+        this.slow = 0.6;
+      },
+      actFailed: (act) => {
+        this.retryAct = act;
+        this.retryTimer = 0;
+        this.input.enabled = false;
+        this.input.release();
       },
       phase: (p) => {
         if (p === 'won' || p === 'lost') {
@@ -115,10 +152,13 @@ export class Director {
     engine.onFlap = () => this.audio?.play('flap');
   }
 
-  play(): void {
+  play(act: ActId = 1, difficulty: Difficulty = 'normal'): void {
     this.paused = false;
+    this.retryAct = null;
+    this.retryTimer = 0;
+    this.hud.setRetryFade(0);
     this.audio?.setPaused(false);
-    this.session.start(-20, 13, 34, 0.1);
+    this.session.start(-20, 13, 34, 0.1, act, difficulty);
     this.engine.bird.resetTrail(this.session.flight.position);
     this.engine.cameraRig.startPlay();
     this.hud.show(true);
@@ -147,10 +187,15 @@ export class Director {
 
   quit(): void {
     this.paused = false;
+    this.retryAct = null;
+    this.retryTimer = 0;
+    this.hud.setRetryFade(0);
     this.audio?.setPaused(false);
     this.input.enabled = false;
     this.input.release();
     if (this.session.phase !== 'idle') this.session.stop();
+    this.engine.setMood('turun', 2);
+    this.engine.setIslandRise(0);
     this.engine.cameraRig.returnToTitle();
     this.hud.show(false);
   }
@@ -161,6 +206,24 @@ export class Director {
 
   step(dt: number): void {
     if (this.paused) return;
+    if (this.retryAct !== null) {
+      this.retryTimer += dt;
+      const half = RETRY_FADE_SECONDS;
+      if (this.retryTimer < half) {
+        this.hud.setRetryFade(this.retryTimer / half);
+      } else {
+        const act = this.retryAct;
+        this.retryAct = null;
+        this.retryTimer = 0;
+        this.hud.setRetryFade(0);
+        this.session.flight.reset(-20, 13, 34, 0.1);
+        this.session.enterAct(act);
+        this.engine.bird.resetTrail(this.session.flight.position);
+        this.input.release();
+        this.input.enabled = true;
+      }
+      return;
+    }
     // Gerak lambat sesaat setelah ikatan mengunci, tangkisan tepat, atau lanjut dari jeda.
     this.slow = Math.max(0, this.slow - dt);
     const k = this.slow > 0 && !this.store.current.reducedMotion ? 0.35 : 1;
@@ -203,8 +266,18 @@ export class Director {
       return;
     }
     const cam = this.engine.cameraRig.camera;
-    const target = s.active ? s.active.center : s.dragon.points[0]!;
-    const isKnot = s.active !== null;
+    const target = s.campaign.stage === 'gates'
+      ? s.campaign.gatePos
+      : s.campaign.stage === 'hornFinale'
+        ? s.campaign.hornTarget
+        : s.active
+          ? s.active.center
+          : s.dragon.points[0]!;
+    const isKnot = s.active !== null || s.campaign.stage === 'gates' || s.campaign.stage === 'hornFinale';
+    if (s.campaign.stage === 'island' || s.campaign.stage === 'roar') {
+      this.hud.setMarker(false, 0, 0, 0, false, false, 0);
+      return;
+    }
     const dist = target.distanceTo(s.flight.position);
     const w = window.innerWidth;
     const h = window.innerHeight;

@@ -9,8 +9,17 @@ export interface OrbitTarget {
   readonly axis: Vector3;
   readonly velocity: Vector3;
   radius: number;
+  halfLength?: number;
   active: boolean;
 }
+
+export interface OrbitAssist {
+  reachBonus: number;
+  pull: number;
+  turnRate: number;
+}
+
+const DEFAULT_ASSIST: OrbitAssist = { reachBonus: 0, pull: 0.22, turnRate: ORBIT.turnRate };
 
 const damp = (rate: number, dt: number): number => 1 - Math.exp(-rate * dt);
 const approach = (v: number, to: number, step: number): number =>
@@ -61,7 +70,14 @@ export class Flight {
     return this.guardLeft > 0;
   }
 
-  step(dt: number, input: ControlState, time: number, storm: number, orbit: OrbitTarget | null): void {
+  step(
+    dt: number,
+    input: ControlState,
+    time: number,
+    storm: number,
+    orbit: OrbitTarget | null,
+    assist: OrbitAssist = DEFAULT_ASSIST,
+  ): void {
     this.previous.copy(this.position);
     this.sx += (input.x - this.sx) * damp(FLIGHT.inputDamp, dt);
     this.sy += (input.y - this.sy) * damp(FLIGHT.inputDamp, dt);
@@ -79,9 +95,9 @@ export class Flight {
     this.guardLeft = Math.max(0, this.guardLeft - dt);
 
     this.boosting = input.boost && this.wind > 0;
-    this.orbiting = this.boosting && !this.dashing && this.canOrbit(orbit);
+    this.orbiting = this.boosting && !this.dashing && this.canOrbit(orbit, assist);
 
-    if (this.orbiting && orbit) this.steerOrbit(dt, orbit);
+    if (this.orbiting && orbit) this.steerOrbit(dt, orbit, assist);
     else this.steerFree(dt);
     this.steerInsideArena(dt);
 
@@ -112,30 +128,31 @@ export class Flight {
     this.wind = Math.max(0, Math.min(FLIGHT.windMax, this.wind + ((use > 0 ? (this.skimming ? regen : 0) : regen) - use) * dt));
   }
 
-  private canOrbit(orbit: OrbitTarget | null): boolean {
+  private canOrbit(orbit: OrbitTarget | null, assist: OrbitAssist): boolean {
     if (!orbit?.active) return false;
     this.radial.subVectors(this.position, orbit.center);
     const along = this.radial.dot(orbit.axis);
     this.radial.addScaledVector(orbit.axis, -along);
     const r = this.radial.length();
-    return Math.abs(along) < ORBIT.halfLength && r > orbit.radius && r < orbit.radius + ORBIT.reach;
+    const half = orbit.halfLength ?? ORBIT.halfLength;
+    return Math.abs(along) < half && r > orbit.radius && r < orbit.radius + ORBIT.reach + assist.reachBonus;
   }
 
   /** Bantuan orbit: pemain cukup menahan boost, melepasnya langsung membebaskan burung. */
-  private steerOrbit(dt: number, orbit: OrbitTarget): void {
+  private steerOrbit(dt: number, orbit: OrbitTarget, assist: OrbitAssist): void {
     const along = this.desired.subVectors(this.position, orbit.center).dot(orbit.axis);
     const r = this.radial.length();
     this.radial.divideScalar(Math.max(r, 1e-4));
     this.tangent.crossVectors(orbit.axis, this.radial).normalize();
     if (this.tangent.dot(this.forward) < 0) this.tangent.negate();
-    const pull = (orbit.radius + ORBIT.offset - r) * 0.22;
+    const pull = (orbit.radius + ORBIT.offset - r) * assist.pull;
     this.desired
       .copy(this.tangent)
       .addScaledVector(this.radial, Math.max(-0.8, Math.min(0.8, pull)))
       .addScaledVector(orbit.axis, Math.max(-0.4, Math.min(0.4, -along * 0.08)))
       .normalize();
     const angle = Math.acos(Math.max(-1, Math.min(1, this.desired.dot(this.forward))));
-    const k = angle > 1e-4 ? Math.min(1, (ORBIT.turnRate * dt) / angle) : 1;
+    const k = angle > 1e-4 ? Math.min(1, (assist.turnRate * dt) / angle) : 1;
     this.forward.lerp(this.desired, k).normalize();
     this.pitch = Math.asin(Math.max(-1, Math.min(1, this.forward.y)));
     if (Math.abs(this.forward.y) < 0.995) this.yaw = Math.atan2(this.forward.x, -this.forward.z);

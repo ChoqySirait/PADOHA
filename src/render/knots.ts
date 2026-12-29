@@ -39,8 +39,8 @@ export class KnotRings {
       const e = 1 - Math.exp(-5 * dt);
       u.uTime!.value = s.time;
       u.uProgress!.value = k.progress;
-      u.uBound!.value += ((k.bound ? 1 : 0) - u.uBound!.value) * e;
-      u.uShow!.value += ((playing && (k.active || k.bound) ? 1 : 0) - u.uShow!.value) * e;
+      u.uBound!.value += ((k.enabled && k.bound ? 1 : 0) - u.uBound!.value) * e;
+      u.uShow!.value += ((playing && k.enabled && (k.active || k.bound) ? 1 : 0) - u.uShow!.value) * e;
       mesh.position.copy(k.center);
       mesh.quaternion.copy(this.q.setFromUnitVectors(Z, k.axis));
       const wide = k.radius + 3.6 - 1.2 * k.progress;

@@ -1,4 +1,6 @@
+import { ActId } from '../config/acts';
 import { getCopy } from '../core/i18n';
+import { loadProgress } from '../core/save';
 import { AppSettings, SettingsStore } from '../core/settings';
 import { Director } from '../core/director';
 import { AboutScreen } from './about';
@@ -33,11 +35,13 @@ export class AppShell {
     this.loading = new LoadingVeil(copy);
 
     this.title = new TitleScreen(copy, {
-      onStart: () => this.startGame(),
+      onContinue: (act) => this.startGame(act),
+      onStart: () => this.startGame(1),
       onOpenSettings: () => this.openSettings('title'),
       onOpenAbout: () => this.setMode('about'),
       onToggleFullscreen: () => void this.toggleFullscreen(),
     });
+    this.refreshTitleSave();
 
     this.pause = new PauseScreen(copy, {
       onResume: () => this.resumeGame(),
@@ -103,6 +107,7 @@ export class AppShell {
     this.playHint.classList.toggle('is-active', next === 'play');
 
     if (next === 'title') {
+      this.refreshTitleSave();
       this.title.show();
     } else if (next === 'pause') {
       this.pause.show();
@@ -125,9 +130,15 @@ export class AppShell {
     this.statusBanner.remove();
   }
 
-  private startGame(): void {
+  private refreshTitleSave(): void {
+    const p = loadProgress();
+    const copy = getCopy(this.store.current.locale);
+    this.title.setSavedAct(p.highestAct >= 2 ? p.highestAct : null, copy);
+  }
+
+  private startGame(act: ActId = 1): void {
     this.setMode('play');
-    this.director.play();
+    this.director.play(act);
   }
 
   private pauseGame(): void {

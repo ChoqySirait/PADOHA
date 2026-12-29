@@ -1006,3 +1006,47 @@ canvas#c {
   white-space: nowrap;
   text-shadow: 0 1px 8px rgba(10, 13, 20, 0.95);
 }
+
+.hud-act-banner {
+  position: absolute;
+  left: 50%;
+  top: 32vh;
+  transform: translate(-50%, 10px);
+  text-align: center;
+  max-width: min(88vw, 44rem);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 700ms ease, transform 700ms ease;
+  text-shadow: 0 4px 24px rgba(10, 13, 20, 0.95), 0 0 6px rgba(10, 13, 20, 0.85);
+}
+
+.hud-act-banner.is-active {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+.hud-act-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: calc(clamp(2.4rem, 5.2vw, 4.2rem) * var(--ui-scale));
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--c-bone);
+}
+
+.hud-act-line {
+  margin: 0.4rem 0 0;
+  font-size: calc(1.15rem * var(--ui-scale));
+  color: var(--c-mist);
+  letter-spacing: 0.06em;
+}
+
+.hud-retry-fade {
+  position: fixed;
+  inset: 0;
+  background: var(--c-night);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 40;
+}

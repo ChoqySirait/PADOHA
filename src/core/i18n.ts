@@ -1,3 +1,4 @@
+import { ActId } from '../config/acts';
 import {
   AntiAliasLevel,
   BloomLevel,
@@ -16,6 +17,8 @@ export interface HudCopy {
   readonly quakeHint: string;
   readonly tailHint: string;
   readonly vortexHint: string;
+  readonly gateHint: string;
+  readonly hornHint: string;
   readonly knots: string;
   readonly feathers: string;
   readonly windMeter: string;
@@ -26,9 +29,17 @@ export interface HudCopy {
   readonly again: string;
 }
 
+export interface ActCopy {
+  readonly name: string;
+  readonly line: string;
+}
+
 export interface Copy {
   readonly subtitle: string;
   readonly start: string;
+  readonly continueAct: (name: string) => string;
+  readonly newGame: string;
+  readonly acts: Readonly<Record<ActId, ActCopy>>;
   readonly settings: string;
   readonly about: string;
   readonly fullscreen: string;
@@ -68,6 +79,14 @@ export interface Copy {
 const ID_COPY: Copy = {
   subtitle: 'Ikatan cahaya di atas kaldera',
   start: 'Mulai',
+  continueAct: (name) => `Lanjutkan (${name})`,
+  newGame: 'Mulai baru',
+  acts: {
+    1: { name: 'Turun', line: 'Ikuti tujuh gerbang cahaya di atas danau tenang.' },
+    2: { name: 'Badai', line: 'Ikat tubuh naga sebelum amarahnya menelan langit.' },
+    3: { name: 'Kaldera', line: 'Di atas bara purba, kunci seluruh ikatan dan tembus tanduknya.' },
+    4: { name: 'Daratan', line: 'Bumi naik dari dalam air. Terbanglah bebas di cahaya fajar.' },
+  },
   settings: 'Pengaturan',
   about: 'Tentang',
   fullscreen: 'Layar Penuh',
@@ -97,10 +116,12 @@ const ID_COPY: Copy = {
     quakeHint: 'Naik! Gelombang datang',
     tailHint: 'Awas ekor, naik atau Lesat',
     vortexHint: 'Tahan boost untuk lolos dari pusaran',
+    gateHint: 'Terbang menembus gerbang cahaya',
+    hornHint: 'Lesat menembus celah tanduk',
     knots: 'Ikatan',
     feathers: 'Bulu',
     windMeter: 'Angin',
-    bound: ['Ikatan pertama terkunci', 'Ikatan kedua terkunci', 'Naga Padoha terikat'],
+    bound: ['Ikatan pertama terkunci', 'Ikatan kedua terkunci', 'Ikatan ketiga terkunci', 'Naga Padoha terikat'],
     won: 'Bumi kembali tenang',
     lost: 'Cahayamu padam',
     time: 'Waktu',
@@ -216,6 +237,14 @@ const ID_COPY: Copy = {
 const EN_COPY: Copy = {
   subtitle: 'A ribbon of light over the caldera',
   start: 'Start',
+  continueAct: (name) => `Continue (${name})`,
+  newGame: 'New game',
+  acts: {
+    1: { name: 'Descent', line: 'Follow seven rings of light above the calm lake.' },
+    2: { name: 'Storm', line: 'Bind the serpent before its wrath consumes the sky.' },
+    3: { name: 'Caldera', line: 'Above ancient embers, lock every knot and strike between the horns.' },
+    4: { name: 'Land', line: 'The earth rises from the water. Fly freely in the dawn.' },
+  },
   settings: 'Settings',
   about: 'About',
   fullscreen: 'Fullscreen',
@@ -245,10 +274,12 @@ const EN_COPY: Copy = {
     quakeHint: 'Climb! Shockwave incoming',
     tailHint: 'Watch the tail, climb or Dash',
     vortexHint: 'Hold boost to escape the vortex',
+    gateHint: 'Fly through the ring of light',
+    hornHint: 'Dash through the gap between the horns',
     knots: 'Knots',
     feathers: 'Feathers',
     windMeter: 'Wind',
-    bound: ['First knot locked', 'Second knot locked', 'Naga Padoha is bound'],
+    bound: ['First knot locked', 'Second knot locked', 'Third knot locked', 'Naga Padoha is bound'],
     won: 'The earth is still again',
     lost: 'Your light has gone out',
     time: 'Time',

@@ -35,6 +35,11 @@ export class DragonMotion {
   grip = 0;
   allowRise = true;
   riseMode: 'fire' | 'quake' = 'fire';
+  swimSpeedScale = 1;
+  aimTimeOverride: number | null = null;
+  noShootRise = false;
+  finalStagger = false;
+  calmSink = 0;
   boundMask: readonly boolean[] = [];
 
   private s = DRAGON.ringRadius * Math.PI * 0.62;
@@ -77,15 +82,19 @@ export class DragonMotion {
     this.clock += dt;
     this.think(target);
 
-    const still = this.state === 'pose' ? 0 : this.lift > 0.3 || this.state === 'rise' ? DRAGON.holdSpeed : (DRAGON.swimSpeed - this.bound * DRAGON.boundSlow) * (1 - 0.75 * this.grip);
+    const still = this.state === 'pose'
+      ? 0
+      : this.lift > 0.3 || this.state === 'rise' || this.finalStagger
+        ? DRAGON.holdSpeed
+        : (DRAGON.swimSpeed * this.swimSpeedScale - this.bound * DRAGON.boundSlow) * (1 - 0.75 * this.grip);
     this.speed += (still - this.speed) * (1 - Math.exp(-1.6 * dt));
     this.s += this.speed * dt;
 
-    const wantLift = this.state === 'swim' || this.state === 'sink' ? 0 : 1;
-    const rate = 1 / (wantLift > this.lift ? DRAGON.riseTime : DRAGON.sinkTime);
+    const wantLift = this.finalStagger ? 1 : this.state === 'calm' && this.calmSink > 0.05 ? 0 : this.state === 'swim' || this.state === 'sink' ? 0 : 1;
+    const rate = 1 / (wantLift > this.lift ? DRAGON.riseTime : this.state === 'calm' ? 6.0 : DRAGON.sinkTime);
     this.lift = Math.max(0, Math.min(1, this.lift + Math.sign(wantLift - this.lift) * rate * dt));
 
-    const wantDroop = this.state === 'stun' ? 1 : this.state === 'calm' ? 0.8 : 0;
+    const wantDroop = this.finalStagger ? 0.45 : this.state === 'stun' ? 1 : this.state === 'calm' ? 0.8 : 0;
     this.droop += (wantDroop - this.droop) * (1 - Math.exp(-3 * dt));
     const wantRecoil = this.state === 'aim' ? 6 : 0;
     this.recoil += (wantRecoil - this.recoil) * (1 - Math.exp(-(wantRecoil > 0 ? 4 : 9) * dt));
@@ -125,7 +134,9 @@ export class DragonMotion {
   }
 
   private think(target: Vector3): void {
+    if (this.finalStagger) return;
     const c = this.clock;
+    const aimDur = this.aimTimeOverride ?? DRAGON.aimTime;
     switch (this.state) {
       case 'swim':
         if (this.allowRise && c > DRAGON.swimMin && this.pathY(this.s - DRAGON.neck * DRAGON.spacing * 0.73) < -11) {
@@ -133,10 +144,13 @@ export class DragonMotion {
         }
         break;
       case 'rise':
-        if (c > DRAGON.riseTime) this.setState(this.riseMode === 'quake' ? 'hold' : 'aim');
+        if (c > DRAGON.riseTime) {
+          if (this.noShootRise) this.setState('hold');
+          else this.setState(this.riseMode === 'quake' ? 'hold' : 'aim');
+        }
         break;
       case 'aim':
-        if (c > DRAGON.aimTime) this.setState('fire');
+        if (c > aimDur) this.setState('fire');
         break;
       case 'fire': {
         const total = 3 + this.bound;
@@ -148,6 +162,7 @@ export class DragonMotion {
         break;
       }
       case 'hold':
+        if (this.noShootRise) break;
         if (this.riseMode === 'quake') {
           if (c > ATTACKS.quakeHold) this.setState('slam');
         } else if (c > DRAGON.holdTime) {
@@ -174,7 +189,8 @@ export class DragonMotion {
 
   private pathY(s: number): number {
     const breathe = Math.sin(this.time * 0.55 + s * 0.02) * 1.1;
-    return Math.cos((s / DRAGON.archLength) * TAU) * (DRAGON.archHeight + breathe) + DRAGON.archOffset;
+    const base = Math.cos((s / DRAGON.archLength) * TAU) * (DRAGON.archHeight + breathe) + DRAGON.archOffset;
+    return base - this.calmSink * 24;
   }
 
   private path(s: number, out: Vector3): Vector3 {
@@ -216,8 +232,8 @@ export class DragonMotion {
   private layNeck(w: number): void {
     const [p0, p1, p2, p3] = this.bez as [Vector3, Vector3, Vector3, Vector3];
     const t = this.time;
-    const side = Math.sin(t * 0.7) * 5;
-    const h = (27 + Math.sin(t * 1.1) * 1.6 - this.droop * 17 + this.slamLift * 5.2) * (1 - this.slamDip);
+    const side = Math.sin(t * (this.finalStagger ? 1.85 : 0.7)) * (this.finalStagger ? 11.5 : 5);
+    const h = (27 + Math.sin(t * 1.1) * 1.6 - this.droop * (this.finalStagger ? 6 : 17) + this.slamLift * 5.2) * (1 - this.slamDip);
     p0.copy(this.anchor);
     p3.copy(this.anchor).addScaledVector(this.toTarget, 15 - this.recoil + this.slamDip * 14);
     p3.y = h;

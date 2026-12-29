@@ -1,5 +1,6 @@
 import { Vector3 } from 'three';
 import { ATTACKS } from '../config/tuning';
+import { ISLAND } from '../config/world';
 import { createRng } from '../core/rng';
 import { FireballHit } from '../game/fireballs';
 import { Session, bodyRadius } from '../game/session';
@@ -71,6 +72,28 @@ export class Effects {
   quakeImpact(x: number, z: number): void {
     this.splash(x, z, 3.2);
     this.shake = Math.max(this.shake, 1.15);
+  }
+
+  gateBurst(at: Vector3): void {
+    for (let i = 0; i < this.field.scaled(48); i++) {
+      const a = (i / Math.max(1, this.field.scaled(48))) * Math.PI * 2;
+      const v = 10 + this.r() * 14;
+      this.put(at.x, at.y, at.z, Math.cos(a) * v, (this.r() - 0.5) * 10, Math.sin(a) * v, {
+        life: 0.7 + this.r() * 0.6, size: 0.28 + this.r() * 0.3, r: 4.4, g: 2.2, b: 0.55, glow: 1, drag: 2.0, streak: 0.7, round: 1,
+      });
+    }
+  }
+
+  islandShore(dt: number, shoreRadius: number): void {
+    if (shoreRadius <= 2) return;
+    this.every('pulau', 0.08, dt, () => {
+      const a = this.r() * Math.PI * 2;
+      const x = ISLAND.x + Math.cos(a) * shoreRadius;
+      const z = ISLAND.z + Math.sin(a) * shoreRadius;
+      this.put(x, 0.4, z, Math.cos(a) * (4 + this.r() * 5), 4 + this.r() * 8, Math.sin(a) * (4 + this.r() * 5), {
+        life: 1.0 + this.r() * 0.7, size: 1.2 + this.r() * 1.4, grow: 2.2, r: 0.62, g: 0.64, b: 0.66, alpha: 0.48, gravity: 14, drag: 0.4,
+      });
+    });
   }
 
   splash(x: number, z: number, power: number): void {
