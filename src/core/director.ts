@@ -23,6 +23,7 @@ export class Director {
   private readonly input: InputController;
   private readonly bot = new Autopilot();
   private readonly rnd: () => number;
+  private hitstop = 0;
   private slow = 0;
   private retryAct: ActId | null = null;
   private retryTimer = 0;
@@ -79,8 +80,11 @@ export class Director {
       },
       hurt: () => {
         this.audio?.play('hurt');
+        this.audio?.muffle(700, 0.5);
         this.engine.bird.flashHurt();
+        this.engine.effects.hurtFeathers(this.session.flight.position);
         this.hud.hurtFlash();
+        this.hitstop = Math.max(this.hitstop, 0.06);
       },
       bound: (n, at) => {
         this.engine.effects.bound(at);
@@ -88,6 +92,7 @@ export class Director {
         this.audio?.play(n === total ? 'win' : 'bound');
         if (n === total) this.audio?.play('bound');
         this.hud.bound(n, total);
+        this.hitstop = Math.max(this.hitstop, 0.09);
         this.slow = 0.55;
       },
       dash: () => this.audio?.play('dash'),
@@ -102,6 +107,9 @@ export class Director {
       knotResist: (at) => {
         this.engine.effects.knotResist(at);
         this.sound('growl', at, 1.1);
+      },
+      nearMiss: () => {
+        this.audio?.play('dash', 0, 0, 0.55);
       },
       bump: (at) => {
         this.sound('bump', at);
@@ -223,6 +231,10 @@ export class Director {
 
   step(dt: number): void {
     if (this.paused) return;
+    if (this.hitstop > 0) {
+      this.hitstop = Math.max(0, this.hitstop - dt);
+      return;
+    }
     if (this.retryAct !== null) {
       this.retryTimer += dt;
       const half = RETRY_FADE_SECONDS;

@@ -46,6 +46,10 @@ export class Flight {
 
   private sx = 0;
   private sy = 0;
+  private kbLeft = 0;
+  private kbSpeed = 0;
+  private readonly kbDir = new Vector3();
+  private levelLeft = 0;
   private readonly radial = new Vector3();
   private readonly tangent = new Vector3();
   private readonly desired = new Vector3();
@@ -58,6 +62,7 @@ export class Flight {
     this.speed = FLIGHT.cruise;
     this.wind = FLIGHT.windMax;
     this.dashLeft = this.dashWait = this.guardLeft = this.guardWait = 0;
+    this.kbLeft = this.kbSpeed = this.levelLeft = 0;
     this.boosting = this.skimming = this.orbiting = false;
     this.updateForward();
   }
@@ -68,6 +73,20 @@ export class Flight {
 
   get guarding(): boolean {
     return this.guardLeft > 0;
+  }
+
+  /** Terpental menjauhi sumber luka selama sesaat. */
+  knockback(source: Vector3, speed = 12, duration = 0.25): void {
+    this.kbDir.subVectors(this.position, source);
+    if (this.kbDir.lengthSq() < 1e-4) this.kbDir.copy(this.forward).negate();
+    this.kbDir.normalize();
+    this.kbSpeed = speed;
+    this.kbLeft = duration;
+  }
+
+  /** Mengarahkan burung kembali mendatar (pitch -> 0) setelah ikatan mengunci. */
+  levelOut(duration = 0.5): void {
+    this.levelLeft = Math.max(this.levelLeft, duration);
   }
 
   step(
@@ -117,6 +136,15 @@ export class Flight {
     this.dashLeft -= dashDt;
     if (this.dashLeft < 1e-6) this.dashLeft = 0;
     this.position.addScaledVector(this.forward, FLIGHT.dashSpeed * dashDt + this.speed * (dt - dashDt));
+    if (this.kbLeft > 0) {
+      const kdt = Math.min(dt, this.kbLeft);
+      this.kbLeft -= kdt;
+      this.position.addScaledVector(this.kbDir, this.kbSpeed * kdt);
+    }
+    if (this.levelLeft > 0) {
+      this.levelLeft = Math.max(0, this.levelLeft - dt);
+      this.pitch += (0 - this.pitch) * damp(8, dt);
+    }
     if (this.orbiting && orbit) this.position.addScaledVector(orbit.velocity, dt);
 
     const floor = waveHeight(this.position.x, this.position.z, time + dt, storm) + FLIGHT.floor;

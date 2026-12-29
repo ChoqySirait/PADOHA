@@ -80,6 +80,28 @@ export class Effects {
     this.shake = Math.max(this.shake, 0.35);
   }
 
+  hurtFeathers(at: Vector3): void {
+    const n = this.field.scaled(22);
+    for (let i = 0; i < n; i++) {
+      const a = this.r() * Math.PI * 2;
+      const spd = 8 + this.r() * 14;
+      const gold = this.r() < 0.65;
+      this.put(at.x, at.y, at.z, Math.cos(a) * spd, 4 + this.r() * 9, Math.sin(a) * spd, {
+        life: 0.9 + this.r() * 0.7,
+        size: 0.28 + this.r() * 0.2,
+        r: gold ? 3.8 : 0.18,
+        g: gold ? 1.85 : 0.14,
+        b: gold ? 0.45 : 0.12,
+        glow: gold ? 0.9 : 0.1,
+        gravity: 9,
+        drag: 1.5,
+        streak: 0.65,
+        round: 1,
+      });
+    }
+    this.shake = Math.max(this.shake, 1.0);
+  }
+
   quakeImpact(x: number, z: number): void {
     this.splash(x, z, 3.2);
     this.shake = Math.max(this.shake, 1.15);

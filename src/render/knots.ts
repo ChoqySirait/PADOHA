@@ -9,6 +9,7 @@ export class KnotRings {
   private readonly geo = new TorusGeometry(1, 0.022, 8, 96);
   private readonly mats: ShaderMaterial[] = [];
   private readonly q = new Quaternion();
+  private readonly pos = new Vector3();
 
   constructor(private readonly scene: Scene, session: Session) {
     for (let i = 0; i < session.knots.length; i++) {
@@ -31,7 +32,7 @@ export class KnotRings {
     }
   }
 
-  update(s: Session, dt: number): void {
+  update(s: Session, dt: number, alpha = 1): void {
     const playing = s.phase !== 'idle';
     s.knots.forEach((k, i) => {
       const mesh = this.meshes[i]!;
@@ -41,7 +42,8 @@ export class KnotRings {
       u.uProgress!.value = k.progress;
       u.uBound!.value += ((k.enabled && k.bound ? 1 : 0) - u.uBound!.value) * e;
       u.uShow!.value += ((playing && k.enabled && (k.active || k.bound) ? 1 : 0) - u.uShow!.value) * e;
-      mesh.position.copy(k.center);
+      this.pos.lerpVectors(k.last, k.center, alpha);
+      mesh.position.copy(this.pos);
       mesh.quaternion.copy(this.q.setFromUnitVectors(Z, k.axis));
       const wide = k.radius + 3.6 - 1.2 * k.progress;
       const r = wide + (k.radius * 1.1 - wide) * u.uBound!.value;

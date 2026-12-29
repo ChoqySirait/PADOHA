@@ -88,6 +88,8 @@ export class PadohaDragon {
   readonly uFire = { value: Array.from({ length: 4 }, () => new Vector4()) };
 
   private readonly data = new Float32Array(SPINE_SEGMENTS * 2 * 4);
+  private readonly interpPoints: Vector3[] = Array.from({ length: SPINE_SEGMENTS }, () => new Vector3());
+  private readonly interpLook = new Vector3(0, 0, 1);
   private readonly nor = Array.from({ length: SPINE_SEGMENTS }, () => new Vector3(0, 1, 0));
   private readonly tan = new Vector3();
   private readonly uKnots = { value: KNOT_SEGMENTS.map((s) => new Vector4(s / (SPINE_SEGMENTS - 1), 0, 0, 0)) };
@@ -128,9 +130,13 @@ export class PadohaDragon {
     scene.add(this.body, this.spikes, this.head.group);
   }
 
-  update(motion: DragonMotion, time: number, dt: number, knotSegments?: readonly number[]): void {
-    const pts = motion.points;
+  update(motion: DragonMotion, time: number, dt: number, knotSegments?: readonly number[], alpha = 1): void {
+    const pts = this.interpPoints;
     const n = SPINE_SEGMENTS;
+    for (let i = 0; i < n; i++) {
+      pts[i]!.lerpVectors(motion.prevPoints[i]!, motion.points[i]!, alpha);
+    }
+    this.interpLook.lerpVectors(motion.prevLook, motion.look, alpha).normalize();
     let hits = 0;
     for (let i = 0; i < n; i++) {
       const p = pts[i]!;
@@ -166,9 +172,9 @@ export class PadohaDragon {
     this.spineTexture.needsUpdate = true;
 
     const g = this.head.group;
-    g.position.copy(pts[0]!).addScaledVector(motion.look, 0.6);
+    g.position.copy(pts[0]!).addScaledVector(this.interpLook, 0.6);
     this.up.set(0, 1, 0);
-    this.mat.lookAt(this.zero, motion.look, this.up);
+    this.mat.lookAt(this.zero, this.interpLook, this.up);
     g.quaternion.setFromRotationMatrix(this.mat);
     this.head.jaw.rotation.x = -motion.jaw * 0.62;
     this.uCharge.value = motion.charge;

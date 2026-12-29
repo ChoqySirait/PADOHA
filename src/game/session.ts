@@ -1,7 +1,6 @@
 import { Vector3 } from 'three';
 import { ACTS, ActId, DIFFICULTIES, Difficulty, GATE_WIND_BONUS } from '../config/acts';
 import { DRAGON, FLIGHT, KNOT_SEGMENTS, KNOT_TURNS, MAX_FEATHERS, ORBIT, RAGE, SKILLS } from '../config/tuning';
-import { ISLAND, ROCKS } from '../config/world';
 import { ControlState } from '../core/input';
 import { createRng } from '../core/rng';
 import { AttackKind, AttackManager } from './attacks';
@@ -12,6 +11,7 @@ import { Flight, OrbitAssist, OrbitTarget } from './flight';
 import { SkillsManager } from './skills';
 import { waveHeight } from './waves';
 import { WindingTracker } from './winding';
+import { WorldPhysics, bodyRadiusAt } from './world-physics';
 
 export type SessionPhase = 'idle' | 'playing' | 'won' | 'lost';
 
@@ -23,6 +23,7 @@ export interface SessionEvents {
   bound(index: number, at: Vector3): void;
   dash(): void;
   bump(at: Vector3): void;
+  rockBump?(at: Vector3): void;
   phase(next: SessionPhase): void;
   attackHint?(kind: Exclude<AttackKind, 'fire'>): void;
   quakeImpact?(x: number, z: number): void;
@@ -53,7 +54,7 @@ export interface Knot extends OrbitTarget {
 }
 
 export function bodyRadius(u: number): number {
-  return 4.3 * Math.pow(Math.min(1, u * 9 + 0.5), 0.8) * Math.pow(1 - u, 0.55) + 0.05;
+  return bodyRadiusAt(u);
 }
 
 /** Satu permainan utuh: mode latihan (kompatibel tes) atau kampanye empat babak. */
@@ -75,7 +76,7 @@ export class Session {
   stormGoal = 1;
   active: Knot | null = null;
 
-  private bumpAt = 0;
+  private readonly physics = new WorldPhysics();
   private rng = createRng(77);
   private firePatternIndex = 0;
   private firePattern: 'burst' | 'fan' | 'rain' = 'burst';
@@ -93,7 +94,7 @@ export class Session {
       quakeImpact: (x, z) => events.quakeImpact?.(x, z),
       tailSweep: (at) => events.tailSweep?.(at),
       vortexStart: (at) => events.vortexStart?.(at),
-      playerHit: () => this.damagePlayer(),
+      playerHit: (source) => this.damagePlayer(source),
       tailNearMiss: () => {
         this.skills.addBlaze(SKILLS.blazeNearMiss);
         this.campaign.stats.nearMisses += 1;
@@ -133,6 +134,7 @@ export class Session {
     });
     this.configurePracticeKnots();
     this.dragon.step(1 / 60, this.idleTarget);
+    this.dragon.snapshot();
     this.updateKnots(0);
   }
 
@@ -158,6 +160,7 @@ export class Session {
     this.firePattern = 'burst';
     this.boringClock = 0;
     this.turnDiscount = 0;
+    this.physics.reset();
     this.flight.reset(x, y, z, yaw);
     this.playTime = 0;
     this.campaign.configure(act ?? null, difficulty, true);
@@ -226,6 +229,7 @@ export class Session {
     this.skills.reset(false, false);
     this.configurePracticeKnots();
     this.dragon.setState('pose');
+    this.dragon.snapshot();
     this.setPhase('idle');
   }
 
@@ -233,6 +237,7 @@ export class Session {
     this.time += dt;
     this.storm += (this.stormGoal - this.storm) * (1 - Math.exp(-0.5 * dt));
     const flying = this.phase === 'playing' || this.phase === 'won';
+    this.dragon.snapshot();
     this.dragon.step(dt, flying ? this.flight.position : this.idleTarget);
     this.attacks.bendTail(dt, this.dragon);
     this.updateKnots(dt);
@@ -267,7 +272,18 @@ export class Session {
     this.flight.step(dt, input, this.time, this.storm, this.active, this.assist, speedScale);
     if (this.flight.dashing && !wasDashing) this.events.dash();
     this.velocity.subVectors(this.flight.position, this.flight.previous).divideScalar(dt);
-    this.collideBody();
+    this.physics.collide(
+      this.flight.position, this.velocity, this.dragon, this.campaign.islandRise, this.time,
+      (at) => this.events.bump(at),
+      (at) => (this.events.rockBump ? this.events.rockBump(at) : this.events.bump(at)),
+    );
+    const gap = this.physics.checkNearMiss(dt, this.flight.position, this.dragon);
+    if (gap) {
+      this.flight.wind = Math.min(FLIGHT.windMax, this.flight.wind + 15);
+      this.skills.addBlaze(SKILLS.blazeNearMiss);
+      this.campaign.stats.nearMisses += 1;
+      this.events.nearMiss?.(gap);
+    }
     if (this.phase !== 'playing') return;
 
     const stage = this.campaign.stage;
@@ -460,6 +476,7 @@ export class Session {
     }
     this.dragon.bound = n;
     if (n === 2) this.feathers = Math.min(this.maxFeathers, this.feathers + 1);
+    this.flight.levelOut(0.5);
     this.skills.addBlaze(SKILLS.blazeBind);
     this.events.bound(n, k.center);
     if (n >= this.enabledKnotCount) {
@@ -478,10 +495,11 @@ export class Session {
     }
   }
 
-  private damagePlayer(): void {
+  private damagePlayer(source?: Vector3): void {
     this.feathers -= 1;
     this.invulnerable = FLIGHT.invulnerable;
     this.campaign.stats.hits += 1;
+    if (source) this.flight.knockback(source, 12, 0.25);
     this.events.hurt(this.feathers);
     if (this.feathers <= 0) {
       this.fireballs.clear();
@@ -513,7 +531,7 @@ export class Session {
       return;
     }
     if (kind !== 'player') return;
-    this.damagePlayer();
+    this.damagePlayer(f.position);
   };
 
   private setPhase(next: SessionPhase): void {
@@ -548,59 +566,5 @@ export class Session {
       }
     }
     return best;
-  }
-
-  private collideRocks(p: Vector3): void {
-    for (const [x, z, r, h] of ROCKS) {
-      if (p.y > h + 1) continue;
-      const reach = r * (1.15 - 0.6 * Math.max(0, p.y / h)) + 1.1;
-      const dx = p.x - x;
-      const dz = p.z - z;
-      const d = Math.hypot(dx, dz);
-      if (d >= reach || d < 1e-3) continue;
-      p.x += (dx / d) * (reach - d);
-      p.z += (dz / d) * (reach - d);
-      if (this.time > this.bumpAt && (this.velocity.x * dx + this.velocity.z * dz) / d < -12) {
-        this.bumpAt = this.time + 0.6;
-        this.events.bump(p);
-      }
-    }
-  }
-
-  /** Tabrakan sederhana kerucut pulau Babak 4. */
-  private collideIsland(p: Vector3): void {
-    const rise = this.campaign.islandRise;
-    if (rise <= 0.05) return;
-    const dx = p.x - ISLAND.x;
-    const dz = p.z - ISLAND.z;
-    const d = Math.hypot(dx, dz);
-    const k = rise * rise * (3 - 2 * rise);
-    const topY = ISLAND.height - ISLAND.depth * (1 - k) - 1;
-    if (d >= ISLAND.radius || topY <= 0) return;
-    const groundY = Math.max(0, (1 - d / ISLAND.radius) * ISLAND.height - ISLAND.depth * (1 - k) - 1);
-    const minY = groundY + 2.4;
-    if (p.y < minY) p.y = minY;
-  }
-
-  private collideBody(): void {
-    const pts = this.dragon.points;
-    const p = this.flight.position;
-    this.collideRocks(p);
-    this.collideIsland(p);
-    this.tmp.copy(pts[0]!).addScaledVector(this.dragon.look, 6).sub(p).negate();
-    const snout = this.tmp.length();
-    if (snout < 5) p.addScaledVector(this.tmp.divideScalar(Math.max(snout, 1e-3)), 5 - snout);
-    for (let i = 0; i < pts.length; i++) {
-      const min = (i < 4 ? 5 : bodyRadius(i / (pts.length - 1))) + 0.9;
-      this.tmp.subVectors(p, pts[i]!);
-      const d = this.tmp.length();
-      if (d >= min) continue;
-      p.addScaledVector(this.tmp.divideScalar(Math.max(d, 1e-3)), min - d);
-      if (this.velocity.dot(this.tmp) < -12 && this.time > this.bumpAt) {
-        this.bumpAt = this.time + 0.6;
-        this.events.bump(p);
-      }
-      return;
-    }
   }
 }

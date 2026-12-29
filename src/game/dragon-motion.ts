@@ -21,7 +21,9 @@ const smooth = (x: number): number => {
  */
 export class DragonMotion {
   readonly points: Vector3[] = Array.from({ length: DRAGON.segments }, () => new Vector3());
+  readonly prevPoints: Vector3[] = Array.from({ length: DRAGON.segments }, () => new Vector3());
   readonly look = new Vector3(0, 0, 1);
+  readonly prevLook = new Vector3(0, 0, 1);
   readonly mouth = new Vector3();
   state: DragonState = 'pose';
   /** 0 berenang .. 1 leher terangkat penuh */
@@ -74,6 +76,14 @@ export class DragonMotion {
     this.shots = 0;
     if (next === 'slam') this.slammed = false;
     this.events.enter(next);
+  }
+
+  /** Menyimpan posisi ruas sebelumnya untuk interpolasi layar 120/144 Hz. */
+  snapshot(): void {
+    for (let i = 0; i < this.points.length; i++) {
+      this.prevPoints[i]!.copy(this.points[i]!);
+    }
+    this.prevLook.copy(this.look);
   }
 
   /** Dipakai saat bola api yang dipantulkan mengenai kepala. */

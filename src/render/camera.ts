@@ -29,6 +29,9 @@ export class CameraRig {
   private readonly playLook = new Vector3();
   private readonly tmp = new Vector3();
   private readonly out = new Vector3();
+  private readonly aimDir = new Vector3();
+  private readonly lookDir = new Vector3();
+  private aimPeek = 0;
 
   constructor(mode: CameraMode, fov: number) {
     this.camera = new PerspectiveCamera(fov, 1, 0.4, 3000);
@@ -90,16 +93,35 @@ export class CameraRig {
     this.playLook.lerp(this.tmp, this.mode === 'play' ? 1 - Math.exp(-(orbit ? 7 : 12) * dt) : 1);
     if (this.playPos.y < water + 1.2) this.playPos.y = water + 1.2;
 
+    // Saat naga membidik dari luar layar, geser pandangan paling banyak 12 derajat tanpa mengubah arah terbang.
+    const wantPeek = this.mode === 'play' && s.dragon.state === 'aim' ? 1 : 0;
+    this.aimPeek += (wantPeek - this.aimPeek) * (1 - Math.exp(-5 * dt));
+    this.tmp.copy(this.playLook);
+    if (this.aimPeek > 0.01) {
+      this.lookDir.subVectors(this.playLook, this.playPos).normalize();
+      this.aimDir.subVectors(s.dragon.points[0]!, this.playPos).normalize();
+      const dot = Math.max(-1, Math.min(1, this.lookDir.dot(this.aimDir)));
+      const angle = Math.acos(dot);
+      const halfFov = ((this.baseFov * 0.52) * Math.PI) / 180;
+      if (angle > halfFov) {
+        const maxShift = (12 * Math.PI) / 180;
+        const frac = Math.min(1, maxShift / Math.max(angle, 1e-4)) * this.aimPeek;
+        const dist = this.playLook.distanceTo(this.playPos);
+        this.lookDir.lerp(this.aimDir, frac).normalize();
+        this.tmp.copy(this.playPos).addScaledVector(this.lookDir, dist);
+      }
+    }
+
     if (this.mode === 'to-play' || this.mode === 'to-title') {
       this.t = Math.min(1, this.t + dt / this.duration);
       const k = ease(this.t);
       const play = this.mode === 'to-play';
       this.pos.lerpVectors(this.fromPos, play ? this.playPos : this.titlePos, k);
-      this.look.lerpVectors(this.fromLook, play ? this.playLook : this.titleLook, k);
+      this.look.lerpVectors(this.fromLook, play ? this.tmp : this.titleLook, k);
       if (this.t >= 1) this.mode = play ? 'play' : 'title';
     } else {
       this.pos.copy(this.mode === 'play' ? this.playPos : this.titlePos);
-      this.look.copy(this.mode === 'play' ? this.playLook : this.titleLook);
+      this.look.copy(this.mode === 'play' ? this.tmp : this.titleLook);
     }
 
     const playing = this.mode === 'play';

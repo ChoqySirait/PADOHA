@@ -38,7 +38,7 @@ export interface AttackEvents {
   quakeImpact(x: number, z: number): void;
   tailSweep(at: Vector3): void;
   vortexStart(at: Vector3): void;
-  playerHit(): void;
+  playerHit(source?: Vector3): void;
   tailNearMiss?(): void;
 }
 
@@ -241,7 +241,8 @@ export class AttackManager {
       const dist = Math.hypot(flight.position.x - this.quake.x, flight.position.z - this.quake.z);
       if (Math.abs(dist - this.quake.radius) < ATTACKS.quakeBand && flight.altitude < ATTACKS.quakeHeight) {
         this.quake.hit = true;
-        this.events.playerHit();
+        this.tmp.set(this.quake.x, flight.position.y - 2, this.quake.z);
+        this.events.playerHit(this.tmp);
       }
     }
     if (this.quake.radius >= ATTACKS.quakeMaxRadius) this.quake.active = false;
@@ -290,7 +291,7 @@ export class AttackManager {
         const d = flight.position.distanceTo(dragon.points[idx]!);
         if (d < r) {
           this.tail.hit = true;
-          this.events.playerHit();
+          this.events.playerHit(dragon.points[idx]!);
           break;
         }
         if (!this.tail.nearMissed && d < r + 4) {
@@ -365,7 +366,8 @@ export class AttackManager {
     }
     if (!this.vortex.hit && !dodging && dist < ATTACKS.vortexHitRadius && flight.altitude < ATTACKS.vortexHitHeight) {
       this.vortex.hit = true;
-      this.events.playerHit();
+      this.tmp.set(this.vortex.x, flight.position.y, this.vortex.z);
+      this.events.playerHit(this.tmp);
     }
     if (this.vortex.clock >= ATTACKS.vortexDuration) {
       this.vortex.phase = 'idle';

@@ -28,6 +28,7 @@ const BPM = 84;
 export class AudioEngine {
   readonly ctx: BaseAudioContext;
   private readonly master: GainNode;
+  private readonly muffleFilter: BiquadFilterNode;
   private readonly sfx: GainNode;
   private readonly world: GainNode;
   private readonly music: GainNode;
@@ -67,7 +68,11 @@ export class AudioEngine {
     limit.release.value = 0.09;
     const trim = ctx.createGain();
     trim.gain.value = 0.86;
-    this.master.connect(rumble).connect(comp).connect(limit).connect(trim).connect(ctx.destination);
+    this.muffleFilter = ctx.createBiquadFilter();
+    this.muffleFilter.type = 'lowpass';
+    this.muffleFilter.frequency.value = 20000;
+    this.muffleFilter.Q.value = 0.7;
+    this.master.connect(this.muffleFilter).connect(rumble).connect(comp).connect(limit).connect(trim).connect(ctx.destination);
     const bus = (g: number): GainNode => {
       const n = ctx.createGain();
       n.gain.value = g;
@@ -171,6 +176,14 @@ export class AudioEngine {
     const t = this.ctx.currentTime;
     this.music.gain.setTargetAtTime(this.musicVol * 0.9 * this.pauseScale, t, 0.08);
     this.world.gain.setTargetAtTime(this.effectsVol * this.pauseScale, t, 0.08);
+  }
+
+  /** Meredam bunyi sesaat saat terluka (low-pass master 700 Hz selama 0,5 detik). */
+  muffle(freq = 700, seconds = 0.5): void {
+    const t = this.ctx.currentTime;
+    this.muffleFilter.frequency.cancelScheduledValues(t);
+    this.muffleFilter.frequency.setTargetAtTime(freq, t, 0.02);
+    this.muffleFilter.frequency.setTargetAtTime(20000, t + seconds, 0.14);
   }
 
   ambience(a: Ambience): void {

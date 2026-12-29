@@ -195,9 +195,9 @@ export class RenderEngine {
     if (this.bird.update(s, dt, this.birdPos) && flying) this.onFlap();
     if (!flying) this.bird.uBird.value.set(0, -500, 0);
     for (let i = 0; i < 4; i++) this.knotSegs[i] = s.knots[i]?.segment ?? 0;
-    this.dragon.update(s.dragon, s.time, dt, this.knotSegs);
+    this.dragon.update(s.dragon, s.time, dt, this.knotSegs, alpha);
     this.updateFireLights();
-    this.knots.update(s, dt);
+    this.knots.update(s, dt, alpha);
     this.gates.update(s, this.cameraRig.camera.position, dt);
     const rise = s.campaign.islandRise;
     if (s.campaign.stage === 'island') {

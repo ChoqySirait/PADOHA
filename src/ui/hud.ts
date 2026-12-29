@@ -35,6 +35,7 @@ export class Hud {
   private readonly actLine: HTMLElement;
   private readonly retryFade: HTMLElement;
   private readonly vignette: HTMLElement;
+  private readonly lowHealth: HTMLElement;
   private readonly marker: HTMLElement;
   private readonly markerArrow: HTMLElement;
   private readonly markerDist: HTMLElement;
@@ -60,6 +61,7 @@ export class Hud {
     this.copy = copy;
     this.element.className = 'hud';
     this.vignette = el('hud-hurt', this.element);
+    this.lowHealth = el('hud-low-health', this.element);
     const left = el('hud-left', this.element);
     this.skillsRow = el('hud-skills', left);
     this.gustChip = el('hud-skill', this.skillsRow);
@@ -209,6 +211,7 @@ export class Hud {
     });
     this.hurt = Math.max(0, this.hurt - dt * 1.6);
     this.vignette.style.opacity = this.hurt.toFixed(3);
+    this.lowHealth.classList.toggle('is-active', s.phase === 'playing' && s.feathers === 1);
     const now = performance.now();
     this.banner.classList.toggle('is-active', now < this.bannerUntil);
     this.actBanner.classList.toggle('is-active', now < this.actBannerUntil);
