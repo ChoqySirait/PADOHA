@@ -1,17 +1,21 @@
-import { Scene, Vector3, WebGLRenderer } from 'three';
+import { Object3D, Scene, Vector3, WebGLRenderer } from 'three';
 import { DRAGON_DETAIL_CONFIG, GraphicsPresetValues, QualityPreset, WATER_DETAIL_CONFIG } from '../config/graphics';
+import { ATTACKS } from '../config/tuning';
 import { AdaptiveQualityController } from '../core/adaptive';
 import { AppSettings } from '../core/settings';
 import { Session } from '../game/session';
-import { SharedUniforms } from './atmosphere';
+import { SharedUniforms, createSharedUniforms } from './atmosphere';
 import { SwallowAndRibbon } from './bird';
 import { CalderaRing } from './caldera';
 import { CameraRig } from './camera';
 import { PadohaDragon } from './dragon';
 import { Effects } from './effects';
 import { KnotRings } from './knots';
+import { Flock, Land } from './land';
+import { MoodBlender, MoodName } from './moods';
 import { ParticleField } from './particles';
 import { HdrPipeline } from './post';
+import { Rain } from './rain';
 import { PlanarReflection } from './reflection';
 import { SkyDome } from './sky';
 import { createPuffTexture, createWaterTexture } from './textures';
@@ -68,12 +72,18 @@ export class RenderEngine {
   private readonly water: CalderaWater;
   private readonly particles: ParticleField;
   private readonly knots: KnotRings;
+  private readonly land: Land;
+  private readonly flock: Flock;
+  private readonly rain: Rain;
+  private readonly moods: MoodBlender;
   private readonly mirror = new PlanarReflection();
   private readonly post: HdrPipeline;
   private readonly adaptive = new AdaptiveQualityController();
   private readonly birdPos = new Vector3();
   private readonly ripple = createWaterTexture();
   private readonly puff = createPuffTexture();
+  /** Tidak ikut dipantulkan air. */
+  private hidden: Object3D[] = [];
   private settings: AppSettings;
   private values: GraphicsPresetValues;
   private dpr = 1;
@@ -92,10 +102,8 @@ export class RenderEngine {
     this.gpuName = queryGpuName(this.renderer.getContext() as WebGL2RenderingContext);
     this.cameraRig = new CameraRig('title', initial.fov);
     this.cameraRig.setReducedMotion(initial.reducedMotion);
-    this.shared = {
-      uTime: { value: 0 }, uSunDir: { value: new Vector3(0.28, 0.085, -1).normalize() },
-      uStorm: { value: 1 }, uClip: { value: 0 }, uFlash: { value: 0 },
-    };
+    this.shared = createSharedUniforms();
+    this.moods = new MoodBlender(this.shared);
 
     const w = WATER_DETAIL_CONFIG[this.values.waterDetail];
     const d = DRAGON_DETAIL_CONFIG[this.values.dragonDetail];
@@ -108,8 +116,12 @@ export class RenderEngine {
       uBird: this.bird.uBird, uFire: this.dragon.uFire, crossings: this.dragon.crossings,
     }, w, this.values.reflections);
     this.knots = new KnotRings(this.scene, session);
+    this.land = new Land(this.scene, this.shared);
+    this.flock = new Flock(this.scene, this.shared);
+    this.rain = new Rain(this.scene, this.shared);
     this.particles = new ParticleField(this.scene, this.shared, this.puff, 1500);
     this.effects = new Effects(this.particles);
+    this.hidden = [this.water.mesh, this.particles.mesh, this.rain.mesh];
     this.post = new HdrPipeline(this.renderer, this.scene, this.cameraRig.camera, {
       bloom: this.values.bloom, antialias: this.values.antialias, brightness: initial.brightness,
     });
@@ -126,6 +138,22 @@ export class RenderEngine {
 
   get flash(): number {
     return this.shared.uFlash.value;
+  }
+
+  /** Memindahkan suasana babak secara halus. */
+  setMood(name: MoodName, seconds: number): void {
+    this.moods.set(name, seconds);
+  }
+
+  /** Kederasan hujan saat ini, untuk suara. */
+  get rainAmount(): number {
+    return this.moods.rain;
+  }
+
+  /** Pulau penutup: 0 di dasar danau, 1 bangkit penuh. */
+  setIslandRise(v: number): void {
+    this.land.setRise(v);
+    this.water.setIslandRadius(this.land.shore);
   }
 
   async warmup(): Promise<void> {
@@ -155,6 +183,9 @@ export class RenderEngine {
     const flying = s.phase !== 'idle';
     this.shared.uTime.value = s.time;
     this.shared.uStorm.value = s.storm;
+    this.moods.update(dt);
+    this.rain.update(this.moods.rain);
+    this.updateSurge(dt);
     this.birdPos.lerpVectors(s.flight.previous, s.flight.position, alpha);
     this.bird.setVisible(flying && s.phase !== 'lost');
     if (this.bird.update(s, dt, this.birdPos) && flying) this.onFlap();
@@ -167,7 +198,7 @@ export class RenderEngine {
 
     this.renderer.info.reset();
     if (this.values.reflections) {
-      this.mirror.render(this.renderer, this.scene, this.cameraRig.camera, [this.water.mesh, this.particles.mesh], this.shared);
+      this.mirror.render(this.renderer, this.scene, this.cameraRig.camera, this.hidden, this.shared);
     }
     this.post.render(dt);
   }
@@ -197,9 +228,26 @@ export class RenderEngine {
   dispose(): void {
     this.canvas.removeEventListener('webglcontextlost', this.handleContextLost);
     this.canvas.removeEventListener('webglcontextrestored', this.handleContextRestored);
-    for (const part of [this.sky, this.caldera, this.dragon, this.bird, this.water, this.knots, this.particles, this.mirror, this.post, this.ripple, this.puff, this.renderer]) {
+    for (const part of [this.sky, this.caldera, this.dragon, this.bird, this.water, this.knots, this.land, this.flock, this.rain, this.particles, this.mirror, this.post, this.ripple, this.puff, this.renderer]) {
       part.dispose();
     }
+  }
+
+  /** Meneruskan gempa dan pusaran ke permukaan air. */
+  private updateSurge(dt: number): void {
+    const { quake, vortex } = this.session.attacks;
+    const q = this.shared.uQuake.value;
+    const fade = quake.active ? Math.min(1, quake.radius / 14) * Math.min(1, (ATTACKS.quakeMaxRadius - quake.radius) / 45) : 0;
+    if (quake.active) q.set(quake.x, quake.z, quake.radius, Math.max(0, fade));
+    else q.w = Math.max(0, q.w - dt * 3);
+    const v = this.shared.uVortex.value;
+    if (vortex.phase !== 'idle') {
+      v.x = vortex.x;
+      v.y = vortex.z;
+    }
+    const want = vortex.phase === 'active' ? 1 : vortex.phase === 'telegraph' ? 0.35 : 0;
+    v.z += (want - v.z) * (1 - Math.exp(-(want > v.z ? 2.2 : 1.4) * dt));
+    if (want === 0 && v.z < 0.002) v.z = 0;
   }
 
   private updateFireLights(): void {
@@ -226,6 +274,7 @@ export class RenderEngine {
     this.dragon.applyDetail(d);
     this.water.applyDetail(w, v.reflections);
     this.particles.setBudget(w.particles);
+    this.rain.setBudget(w.particles);
     this.post.applySettings({ bloom: v.bloom, antialias: v.antialias, brightness: this.settings.brightness });
     this.resize();
   }

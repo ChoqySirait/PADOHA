@@ -13,6 +13,8 @@ export interface Ambience {
   /** Laju badan naga dan jaraknya */
   dragonNear: number;
   dragonSpeed: number;
+  /** Kederasan hujan 0..1 */
+  rain: number;
 }
 
 export type Sound =
@@ -34,6 +36,7 @@ export class AudioEngine {
   private readonly noise: { white: AudioBuffer; pink: AudioBuffer; brown: AudioBuffer };
   private readonly wind: { low: GainNode; lowF: BiquadFilterNode; high: GainNode; highF: BiquadFilterNode };
   private readonly sea: { deep: GainNode; surf: GainNode; rush: GainNode };
+  private readonly rain: { drops: GainNode; body: GainNode };
   private readonly pad: { gain: GainNode; filter: BiquadFilterNode };
   private nextBeat = 0;
   private beat = 0;
@@ -110,6 +113,10 @@ export class AudioEngine {
       surf: layer(this.noise.pink, 'bandpass', 1250, 0.4, 0.8).gain,
       rush: layer(this.noise.white, 'bandpass', 3800, 0.35).gain,
     };
+    this.rain = {
+      drops: layer(this.noise.white, 'bandpass', 5600, 0.35, 1.2).gain,
+      body: layer(this.noise.pink, 'bandpass', 1700, 0.3, 1.1).gain,
+    };
     // Ombak datang bergelombang: dua LFO berperiode berbeda tidak pernah berulang persis.
     const swell = (target: AudioParam, freq: number, depth: number): void => {
       const o = ctx.createOscillator();
@@ -179,6 +186,8 @@ export class AudioEngine {
     this.sea.surf.gain.setTargetAtTime((0.34 + 0.55 * close) * a.storm, t, 0.3);
     const skim = a.playing && a.altitude < 4.5 ? (1 - a.altitude / 4.5) * (0.15 + v * 0.35) : 0;
     this.sea.rush.gain.setTargetAtTime(0.04 * a.storm + skim * 0.6 + a.dragonNear * Math.min(1, a.dragonSpeed / 8) * 0.1, t, 0.08);
+    this.rain.drops.gain.setTargetAtTime(a.rain * 0.20, t, 0.6);
+    this.rain.body.gain.setTargetAtTime(a.rain * 0.38, t, 0.6);
     this.tension = a.tension;
     this.playing = a.playing;
     this.pad.gain.gain.setTargetAtTime(a.playing ? 0.24 + a.tension * 0.16 : 0.26, t, 0.8);

@@ -59,9 +59,9 @@ void main() {
     al = mix(steel, vec3(0.05, 0.042, 0.045), smoothstep(0.35, 0.8, vWing.y)) * (0.65 + 0.5 * feather);
     if (vL.y > vW.y) al *= 1.0;
   }
-  vec3 sun = vec3(5.0, 2.4, 1.1);
+  vec3 sun = uSunTint * vec3(5.0, 2.4, 1.1);
   float nl = max(dot(n, uSunDir), 0.0);
-  vec3 c = al * (mix(vec3(0.18, 0.13, 0.12), vec3(0.45, 0.55, 0.8), 0.5 + 0.5 * n.y) + sun * nl);
+  vec3 c = al * (uAmbTint * mix(vec3(0.18, 0.13, 0.12), vec3(0.45, 0.55, 0.8), 0.5 + 0.5 * n.y) + sun * nl);
   c += sun * pow(max(dot(n, normalize(v + uSunDir)), 0.0), 38.0) * 0.10;
   // Cahaya matahari menembus bulu tipis
   if (vWing.z > 0.5) c += vec3(1.5, 0.55, 0.16) * pow(max(dot(-v, uSunDir), 0.0), 3.0) * 0.30 * feather;

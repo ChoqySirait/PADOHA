@@ -80,7 +80,6 @@ export class AttackManager {
     this.tail.phase = 'idle';
     this.tail.clock = 0;
     this.tail.waitClock = 0;
-    this.tail.blend = 0;
     this.tail.hit = false;
     this.vortex.phase = 'idle';
     this.vortex.clock = 0;
@@ -120,12 +119,13 @@ export class AttackManager {
       this.selectSlot(dragon, flight, boundCount);
     }
 
+    this.stepQuakeWave(dt, flight, dodging);
     switch (this.current) {
       case 'fire':
         this.stepFire(dragon, flight, boundCount);
         break;
       case 'quake':
-        this.stepQuake(dt, dragon, flight, dodging, boundCount);
+        this.stepQuake(dragon, flight, boundCount);
         break;
       case 'tail':
         this.stepTail(dt, dragon, flight, dodging, boundCount);
@@ -133,6 +133,28 @@ export class AttackManager {
       case 'vortex':
         this.stepVortex(dt, time, storm, dragon, flight, dodging, boundCount);
         break;
+    }
+  }
+
+  /**
+   * Menekuk ekor ke arah sapuan. Dipanggil tepat setelah DragonMotion.step dan sebelum titik ikat dihitung,
+   * supaya cincin, tabrakan, dan gambar memakai bentuk badan yang sama.
+   */
+  bendTail(dt: number, dragon: DragonMotion): void {
+    const left = ATTACKS.tailDuration - this.tail.clock;
+    const want = this.tail.phase === 'sweep' && left > ATTACKS.tailBlend ? 1 : 0;
+    const rate = dt / ATTACKS.tailBlend;
+    this.tail.blend += Math.max(-rate, Math.min(rate, want - this.tail.blend));
+    if (this.tail.blend <= 0) return;
+    const w = smoothstep(this.tail.blend);
+    const base = dragon.points[ATTACKS.tailBase]!;
+    const dx = Math.cos(this.tail.angle);
+    const dz = Math.sin(this.tail.angle);
+    for (let i = 1; i < ATTACKS.tailCount && ATTACKS.tailBase + i < DRAGON.segments; i++) {
+      const f = i / (ATTACKS.tailCount - 1);
+      const lift = base.y + (ATTACKS.tailHeight - base.y) * smoothstep(f * 2.2);
+      this.tailGoal.set(base.x + dx * f * ATTACKS.tailLength, lift, base.z + dz * f * ATTACKS.tailLength);
+      dragon.points[ATTACKS.tailBase + i]!.lerp(this.tailGoal, w);
     }
   }
 
@@ -156,7 +178,6 @@ export class AttackManager {
     this.waitingForQuakeSlam = false;
     this.tail.waitClock = 0;
     this.tail.phase = 'idle';
-    this.tail.blend = 0;
     this.vortex.phase = 'idle';
     this.vortex.clock = 0;
 
@@ -190,7 +211,7 @@ export class AttackManager {
     }
   }
 
-  private stepQuake(dt: number, dragon: DragonMotion, flight: Flight, dodging: boolean, boundCount: number): void {
+  private stepQuake(dragon: DragonMotion, flight: Flight, boundCount: number): void {
     if (this.waitingForQuakeSlam) {
       dragon.riseMode = 'quake';
       dragon.allowRise = true;
@@ -205,6 +226,11 @@ export class AttackManager {
       return;
     }
 
+    if (!this.quake.active) this.advance(dragon, flight, boundCount);
+  }
+
+  /** Cincin gempa terus melebar sampai habis walaupun giliran serangan sudah berganti. */
+  private stepQuakeWave(dt: number, flight: Flight, dodging: boolean): void {
     if (!this.quake.active) return;
     this.quake.radius += ATTACKS.quakeSpeed * dt;
     if (!this.quake.hit && !dodging) {
@@ -214,10 +240,7 @@ export class AttackManager {
         this.events.playerHit();
       }
     }
-    if (this.quake.radius >= ATTACKS.quakeMaxRadius) {
-      this.quake.active = false;
-      this.advance(dragon, flight, boundCount);
-    }
+    if (this.quake.radius >= ATTACKS.quakeMaxRadius) this.quake.active = false;
   }
 
   private stepTail(dt: number, dragon: DragonMotion, flight: Flight, dodging: boolean, boundCount: number): void {
@@ -249,26 +272,10 @@ export class AttackManager {
     }
 
     const dur = ATTACKS.tailDuration;
-    const t = Math.min(1, this.tail.clock / dur);
-    this.tail.angle = this.tail.baseAngle + t * ATTACKS.tailSweep;
-    const rampIn = smoothstep(this.tail.clock / ATTACKS.tailBlend);
-    const rampOut = smoothstep((dur - this.tail.clock) / ATTACKS.tailBlend);
-    const w = Math.min(rampIn, rampOut);
-    this.tail.blend = w;
-
-    const dirX = Math.cos(this.tail.angle);
-    const dirZ = Math.sin(this.tail.angle);
+    this.tail.angle = this.tail.baseAngle + smoothstep(this.tail.clock / dur) * ATTACKS.tailSweep;
     const count = ATTACKS.tailCount;
-    for (let i = 0; i < count; i++) {
-      const idx = ATTACKS.tailBase + i;
-      if (idx >= DRAGON.segments) break;
-      const frac = i / Math.max(1, count - 1);
-      const dist = frac * ATTACKS.tailLength;
-      this.tailGoal.set(base.x + dirX * dist, ATTACKS.tailHeight, base.z + dirZ * dist);
-      dragon.points[idx]!.lerp(this.tailGoal, w);
-    }
 
-    if (!this.tail.hit && !dodging && w > 0.2) {
+    if (!this.tail.hit && !dodging && this.tail.blend > 0.5) {
       for (let i = 0; i < count; i++) {
         const idx = ATTACKS.tailBase + i;
         if (idx >= DRAGON.segments) break;
@@ -283,7 +290,6 @@ export class AttackManager {
 
     if (this.tail.clock >= dur) {
       this.tail.phase = 'idle';
-      this.tail.blend = 0;
       this.advance(dragon, flight, boundCount);
     }
   }

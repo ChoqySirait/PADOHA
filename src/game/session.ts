@@ -1,5 +1,6 @@
 import { Vector3 } from 'three';
 import { DRAGON, FLIGHT, KNOT_SEGMENTS, KNOT_TURNS, MAX_FEATHERS, ORBIT } from '../config/tuning';
+import { ROCKS } from '../config/world';
 import { ControlState } from '../core/input';
 import { AttackKind, AttackManager } from './attacks';
 import { DragonMotion, DragonState } from './dragon-motion';
@@ -127,6 +128,7 @@ export class Session {
     this.storm += (this.stormGoal - this.storm) * (1 - Math.exp(-0.5 * dt));
     const flying = this.phase === 'playing' || this.phase === 'won';
     this.dragon.step(dt, flying ? this.flight.position : this.idleTarget);
+    this.attacks.bendTail(dt, this.dragon);
     this.updateKnots(dt);
     if (!flying) return;
 
@@ -233,10 +235,29 @@ export class Session {
     return best;
   }
 
+  /** Batu karang mendorong burung ke samping; puncaknya bisa dilewati. */
+  private collideRocks(p: Vector3): void {
+    for (const [x, z, r, h] of ROCKS) {
+      if (p.y > h + 1) continue;
+      const reach = r * (1.15 - 0.6 * Math.max(0, p.y / h)) + 1.1;
+      const dx = p.x - x;
+      const dz = p.z - z;
+      const d = Math.hypot(dx, dz);
+      if (d >= reach || d < 1e-3) continue;
+      p.x += (dx / d) * (reach - d);
+      p.z += (dz / d) * (reach - d);
+      if (this.time > this.bumpAt && (this.velocity.x * dx + this.velocity.z * dz) / d < -12) {
+        this.bumpAt = this.time + 0.6;
+        this.events.bump(p);
+      }
+    }
+  }
+
   /** Menyentuh badan naga mendorong burung keluar tanpa mengurangi bulu. */
   private collideBody(): void {
     const pts = this.dragon.points;
     const p = this.flight.position;
+    this.collideRocks(p);
     // Moncong diperlakukan sebagai bola terpisah di depan kepala.
     this.tmp.copy(pts[0]!).addScaledVector(this.dragon.look, 6).sub(p).negate();
     const snout = this.tmp.length();

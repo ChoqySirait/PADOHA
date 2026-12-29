@@ -191,6 +191,7 @@ export class Director {
       speed: f.dashing ? 80 : f.speed, altitude: playing ? f.altitude : 9, storm: s.storm, boost: f.boosting, playing,
       tension: s.phase === 'playing' ? Math.min(1, fight + s.boundCount * 0.15) : 0,
       dragonNear: playing ? 1 / (1 + near * 0.05) : 0.35, dragonSpeed: s.dragon.speed,
+      rain: this.engine.rainAmount,
     });
     this.audio.winding(s.active?.progress ?? 0);
   }

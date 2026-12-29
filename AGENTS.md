@@ -40,8 +40,14 @@ Satu game 3D web berdurasi 8-10 menit yang terasa seperti karya studio kecil. Se
 - Pemilik yang menilai tampilan, suara, dan rasa main lewat situs yang sudah terbit.
 - Jangan melaporkan hasil visual atau FPS yang tidak kamu lihat atau ukur. Tulis "belum dilihat".
 
+## Kait yang sudah tersedia
+- `engine.setMood('turun' | 'badai' | 'kaldera' | 'daratan', detik)`: langit, cahaya, kabut, hujan, dan magma berpindah halus. Nilai ombak yang cocok ada di `MOODS[nama].storm`, dipasang lewat `session.stormGoal`.
+- `engine.setIslandRise(0..1)`: pulau penutup bangkit dari danau, buih pantainya ikut.
+- Gempa dan pusaran di `session.attacks` otomatis membentuk permukaan air.
+- Batu karang ada di `src/config/world.ts`; tabrakannya sudah ditangani `Session`.
+
 ## Bagian yang sudah disetel, jangan ditulis ulang
-`dragon-skin.ts`, `dragon-head.ts`, `water.ts`, `particles.ts`, `reflection.ts`, `synth.ts`, dan `audio.ts` sudah disetel dengan melihat dan mengukur hasilnya. Tambahkan di sekitarnya. Ubah isinya hanya kalau tugas memintanya, sekecil mungkin.
+`dragon-skin.ts`, `dragon-head.ts`, `water.ts`, `particles.ts`, `reflection.ts`, `moods.ts`, `land.ts`, `rain.ts`, `synth.ts`, dan `audio.ts` sudah disetel dengan melihat dan mengukur hasilnya. Tambahkan di sekitarnya. Ubah isinya hanya kalau tugas memintanya, sekecil mungkin.
 
 ## Arah visual
 - Palet: malam #0A0D14, air #06222A, kabut #C98A5B, bara #FF6A1A, cahaya #F2A541, tulang #EDE3D0.

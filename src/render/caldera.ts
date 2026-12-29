@@ -25,7 +25,7 @@ void main() {
   vec3 al = mix(rock, grass, smoothstep(0.66, 0.84, n.y + (r - 0.5) * 0.25) * smoothstep(170.0, 40.0, vW.y));
   al = mix(al, vec3(0.03, 0.028, 0.028), smoothstep(5.0, 0.5, vW.y));
   float d = max(dot(n, uSunDir), 0.0);
-  vec3 c = al * (vec3(0.30, 0.38, 0.58) * (0.35 + 0.65 * n.y) + vec3(4.6, 2.0, 0.85) * d + vec3(1.0, 1.1, 1.5) * uFlash);
+  vec3 c = al * (uAmbTint * vec3(0.30, 0.38, 0.58) * (0.35 + 0.65 * n.y) + uSunTint * vec3(4.6, 2.0, 0.85) * d + vec3(1.0, 1.1, 1.5) * uFlash + vec3(3.2, 0.62, 0.10) * uMagma * exp(-max(vW.y, 0.0) * 0.022));
   gl_FragColor = vec4(applyFog(c, vW, cameraPosition), 1.0);
 }`;
 

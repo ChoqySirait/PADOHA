@@ -10,10 +10,10 @@ float ggx(float nh, float a) { float a2 = a * a; float d = nh * nh * (a2 - 1.0) 
 vec3 lightSkin(vec3 al, vec3 n, vec3 ng, vec3 w, float rough, float ao, float wet) {
   vec3 v = normalize(cameraPosition - w);
   vec3 l = uSunDir, h = normalize(v + l);
-  vec3 sun = vec3(5.2, 2.35, 1.0);
+  vec3 sun = uSunTint * vec3(5.2, 2.35, 1.0);
   float nl = max(dot(n, l), 0.0), nv = max(dot(n, v), 0.02);
   float wrap = max((dot(ng, l) + 0.35) / 1.35, 0.0);
-  vec3 sky = mix(vec3(0.16, 0.12, 0.11), vec3(0.34, 0.42, 0.62), 0.5 + 0.5 * n.y);
+  vec3 sky = uAmbTint * mix(vec3(0.16, 0.12, 0.11), vec3(0.34, 0.42, 0.62), 0.5 + 0.5 * n.y) + vec3(2.4, 0.46, 0.07) * uMagma * (0.62 - 0.38 * n.y) * exp(-max(w.y, 0.0) * 0.05);
   vec3 c = al * (sky * ao + sun * (nl * 0.75 + wrap * 0.12));
   float rg = mix(rough, 0.16, wet);
   float f0 = mix(0.035, 0.06, wet);
