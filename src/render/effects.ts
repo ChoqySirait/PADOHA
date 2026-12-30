@@ -318,6 +318,10 @@ export class Effects {
         }
       });
     }
+
+    for (const g of s.geysers.items) {
+      if (g.phase !== 'idle') this.magmaColumn(dt, g.x, g.z, g.grow, g.phase === 'erupt');
+    }
   }
 
   private fire(dt: number, s: Session): void {

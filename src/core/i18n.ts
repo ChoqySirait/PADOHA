@@ -23,6 +23,7 @@ export interface HudCopy {
   readonly quakeHint: string;
   readonly tailHint: string;
   readonly vortexHint: string;
+  readonly geyserHint: string;
   readonly gateHint: string;
   readonly hornHint: string;
   readonly calloutPerfect: string;
@@ -162,6 +163,7 @@ const ID_COPY: Copy = {
     quakeHint: 'Naik! Gelombang datang',
     tailHint: 'Awas ekor, naik atau Lesat',
     vortexHint: 'Tahan boost untuk lolos dari pusaran',
+    geyserHint: 'Terbang di tepi semburan untuk terangkat',
     gateHint: 'Terbang menembus gerbang cahaya',
     hornHint: 'Lesat menembus celah tanduk',
     calloutPerfect: 'Tepat!',
@@ -347,6 +349,7 @@ const EN_COPY: Copy = {
     quakeHint: 'Climb! Shockwave incoming',
     tailHint: 'Watch the tail, climb or Dash',
     vortexHint: 'Hold boost to escape the vortex',
+    geyserHint: 'Fly along the rim of a magma geyser to ride the updraft',
     gateHint: 'Fly through the ring of light',
     hornHint: 'Dash through the gap between the horns',
     calloutPerfect: 'Perfect!',

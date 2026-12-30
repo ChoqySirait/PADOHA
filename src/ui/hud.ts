@@ -133,11 +133,17 @@ export class Hud {
     this.lastDist = -1;
   }
 
-  attackHint(kind: 'quake' | 'tail' | 'vortex'): void {
+  attackHint(kind: 'quake' | 'tail' | 'vortex' | 'geyser'): void {
     const count = this.hintCounts.get(kind) ?? 0;
     if (count >= 2) return;
     this.hintCounts.set(kind, count + 1);
-    this.attackHintText = kind === 'quake' ? this.copy.quakeHint : kind === 'tail' ? this.copy.tailHint : this.copy.vortexHint;
+    this.attackHintText = kind === 'quake'
+      ? this.copy.quakeHint
+      : kind === 'tail'
+        ? this.copy.tailHint
+        : kind === 'vortex'
+          ? this.copy.vortexHint
+          : this.copy.geyserHint;
     this.attackHintUntil = performance.now() + 3400;
   }
 

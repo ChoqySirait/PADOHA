@@ -90,3 +90,26 @@ export const SKILLS = {
   blazeSkimPerSec: 2,
   nearMissRadius: 4,
 } as const;
+
+export const GEYSER = {
+  pool: 2,
+  cooldownMin: 7,
+  cooldownMax: 11,
+  aheadMin: 35,
+  aheadMax: 55,
+  lateralMax: 18,
+  rockClearance: 14,
+  archClearance: 14,
+  arenaMargin: 16,
+  minSeparation: 16,
+  spawnAttempts: 6,
+  telegraph: 1.3,
+  minTelegraph: 0.7,
+  eruptDuration: 1.6,
+  coreRadius: 5,
+  coreHeight: 45,
+  thermalRadius: 16,
+  thermalLift: 16,
+  thermalWind: 40,
+  autopilotAvoidRadius: 9,
+} as const;

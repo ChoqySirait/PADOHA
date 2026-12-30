@@ -8,6 +8,7 @@ import { Campaign } from './campaign';
 import { DragonMotion, DragonState } from './dragon-motion';
 import { Fireball, FireballHit, FireballPool } from './fireballs';
 import { Flight, OrbitAssist, OrbitTarget } from './flight';
+import { GeyserManager } from './geysers';
 import { SkillsManager } from './skills';
 import { waveHeight } from './waves';
 import { WindingTracker } from './winding';
@@ -29,6 +30,8 @@ export interface SessionEvents {
   quakeImpact?(x: number, z: number): void;
   tailSweep?(at: Vector3): void;
   vortexStart?(at: Vector3): void;
+  geyserTelegraph?(at: Vector3): void;
+  geyserErupt?(at: Vector3): void;
   actChange?(act: ActId): void;
   gate?(index: number, at: Vector3): void;
   act1Silence?(on: boolean): void;
@@ -66,6 +69,7 @@ export class Session {
   readonly dragon: DragonMotion;
   readonly fireballs = new FireballPool();
   readonly attacks: AttackManager;
+  readonly geysers: GeyserManager;
   readonly campaign = new Campaign();
   readonly skills = new SkillsManager();
   readonly knots: Knot[];
@@ -103,6 +107,11 @@ export class Session {
         this.campaign.stats.nearMisses += 1;
         this.events.nearMiss?.('tail');
       },
+    });
+    this.geysers = new GeyserManager({
+      telegraph: (at) => this.events.geyserTelegraph?.(at),
+      erupt: (at) => this.events.geyserErupt?.(at),
+      playerHit: (source) => this.damagePlayer(source),
     });
     this.dragon = new DragonMotion({
       enter: (s) => {
@@ -203,8 +212,10 @@ export class Session {
     this.campaign.configure(act, this.campaign.difficulty, false);
     this.fireballs.clear();
     this.attacks.clear(this.dragon);
+    this.geysers.clear();
     this.attacks.allowVortex = cfg.allowVortex;
     this.attacks.telegraphScale = diff.telegraphScale;
+    this.geysers.telegraphScale = diff.telegraphScale;
     this.feathers = this.maxFeathers;
     this.invulnerable = 2.0;
     this.stormGoal = cfg.storm;
@@ -237,6 +248,7 @@ export class Session {
   stop(): void {
     this.fireballs.clear();
     this.attacks.clear(this.dragon);
+    this.geysers.clear();
     this.stormGoal = 1;
     this.dragon.bound = 0;
     this.dragon.swimSpeedScale = 1;
@@ -349,6 +361,9 @@ export class Session {
       dodging,
     );
     if (this.phase !== 'playing') return;
+    const geyserEnabled = this.campaign.act === 3 && this.campaign.stage === 'combat' && this.boundCount >= 1;
+    this.geysers.step(dt, geyserEnabled, this.attacks.vortex.phase !== 'idle', this.flight, dodging, this.rng);
+    if (this.phase !== 'playing') return;
 
     const windMult = this.skills.blazeActive ? SKILLS.blazeWindMult : 1;
     for (const k of this.knots) {
@@ -392,6 +407,7 @@ export class Session {
   private enterPractice(): void {
     this.fireballs.clear();
     this.attacks.clear(this.dragon);
+    this.geysers.clear();
     this.attacks.allowVortex = true;
     this.attacks.telegraphScale = 1;
     this.feathers = MAX_FEATHERS;
@@ -515,6 +531,7 @@ export class Session {
     if (n >= this.enabledKnotCount) {
       this.fireballs.clear();
       this.attacks.clear(this.dragon);
+      this.geysers.clear();
       if (this.campaign.act === 2) {
         this.enterAct(3);
       } else if (this.campaign.act === 3) {
@@ -537,6 +554,7 @@ export class Session {
     if (this.feathers <= 0) {
       this.fireballs.clear();
       this.attacks.clear(this.dragon);
+      this.geysers.clear();
       if (this.campaign.act !== null) {
         this.events.actFailed?.(this.campaign.act);
       } else {

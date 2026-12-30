@@ -1,5 +1,5 @@
 import { Vector3 } from 'three';
-import { ATTACKS } from '../config/tuning';
+import { ATTACKS, GEYSER } from '../config/tuning';
 import { ControlState } from '../core/input';
 import { Session } from './session';
 
@@ -74,6 +74,36 @@ export class Autopilot {
       if (tailDist < 65) {
         if (this.to.y < 16) this.to.y = 16;
         if (tail.phase === 'sweep' && tailDist < 28) out.dash = true;
+      }
+    }
+
+    const avoidR = GEYSER.autopilotAvoidRadius;
+    for (const g of s.geysers.items) {
+      if (g.phase === 'idle') continue;
+      const dx = f.position.x - g.x;
+      const dz = f.position.z - g.z;
+      const gd = Math.hypot(dx, dz);
+      const sx = this.to.x - f.position.x;
+      const sz = this.to.z - f.position.z;
+      const segLenSq = sx * sx + sz * sz;
+      const t = segLenSq > 1e-4 ? Math.max(0, Math.min(1, ((g.x - f.position.x) * sx + (g.z - f.position.z) * sz) / segLenSq)) : 0;
+      const closestX = f.position.x + sx * t - g.x;
+      const closestZ = f.position.z + sz * t - g.z;
+      const closestDist = Math.hypot(closestX, closestZ);
+      if (gd < avoidR + 6 || (gd < 48 && closestDist < avoidR + 2)) {
+        const len = Math.max(1e-3, gd);
+        const nx = dx / len;
+        const nz = dz / len;
+        if (gd < avoidR + 2) {
+          this.to.set(g.x + nx * (avoidR + 8), Math.max(this.to.y, 18), g.z + nz * (avoidR + 8));
+          out.boost = true;
+        } else {
+          const tx = -nz;
+          const tz = nx;
+          const side = tx * (this.to.x - g.x) + tz * (this.to.z - g.z) >= 0 ? 1 : -1;
+          this.to.set(g.x + tx * side * (avoidR + 6), Math.max(this.to.y, 18), g.z + tz * side * (avoidR + 6));
+        }
+        break;
       }
     }
 

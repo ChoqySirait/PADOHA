@@ -67,6 +67,11 @@ export class Director {
       },
       tailSweep: (at) => this.sound('sweep', at, 1.15),
       vortexStart: () => this.audio?.play('thunder', 0, 0, 0.55),
+      geyserTelegraph: (at) => {
+        this.sound('growl', at, 0.55);
+        this.hud.attackHint('geyser');
+      },
+      geyserErupt: (at) => this.sound('boom', at, 1.1),
       shot: (at) => this.sound('shoot', at),
       fireball: (kind, f) => {
         this.engine.effects.fireballHit(kind, f.position);
