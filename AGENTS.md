@@ -47,6 +47,7 @@ Satu game 3D web berdurasi 8-10 menit yang terasa seperti karya studio kecil. Se
 - Batu karang (`ROCKS`), gerbang batu alam (`ARCH`), dan perahu (`BOATS`) ada di `src/config/world.ts`; tabrakan batu sudah ditangani `world-physics.ts`.
 - `boatPosition(i, time, storm, out)` di `src/game/boats.ts`: letak perahu ke-i, logika murni. `engine.setLantern(i, 0..1)`: lentera perahu itu padam atau menyala.
 - `engine.effects.magmaColumn(dt, x, z, grow, erupt)`: dipanggil setiap frame. `erupt = false` dengan `grow` 0..1 = tanda di permukaan; `erupt = true` = tiang magma setinggi sekitar 45 m.
+- `session.geysers`: pengelola 2 semburan magma Babak 3 (`src/game/geysers.ts`, angka `GEYSER` di `src/config/tuning.ts`).
 - `session.retryAct(babak)`: mengulang babak tanpa menghilangkan ikatan yang sudah terkunci.
 
 ## Bagian yang sudah disetel, jangan ditulis ulang

@@ -129,5 +129,10 @@ Multiplayer, papan skor daring, akun, senjata, toko, peningkatan karakter, mata 
 | Penunjuk arah 2x kontras tinggi, kata singkat dekat burung, layar hasil beranimasi & rekor lokal | |
 | Tiga tingkat kesulitan (Santai, Normal, Murka), titik simpan babak tertinggi | |
 | Kendali sentuh terlihat + ajakan putar layar, optimasi pantulan & upload partikel parsial, warmup shader, `?babak=1..4` | |
+| Paket visual Fase 5 (burung, bulu naga, lava, gunung, batu, gerbang batu alam, tepi danau, perahu) | |
+| Semburan magma Babak 3 (kolam 2 semburan; inti melukai, tepi udara panas mengangkat & mengisi Angin) | |
+| Lentera perahu Babak 4 (7 lentera nelayan, penunjuk muncul setelah pulau bangkit, "Danau kembali terang") | |
+| Mode Foto dari menu jeda (orbit, zoom/cubit 4-60 m, geser WASD, simpan PNG) | |
+| Laporan performa 20 detik sekali klik di `?debug=1` dan layar muat bertahap nyata | |
 
 Semua angka rasa main ada di `src/config/tuning.ts` dan `src/config/acts.ts`.

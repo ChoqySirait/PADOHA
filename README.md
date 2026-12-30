@@ -20,14 +20,16 @@ Game aksi terbang 3D di browser. Kamu adalah burung layang-layang cahaya yang ha
 
 1. **Turun** — Danau senja tenang. Ikuti tujuh gerbang cahaya untuk mengenal terbang, meluncur rendah, dan celah batu karang.
 2. **Badai** — Hujan deras dan kilat. Ikat tiga titik (2, 3, dan 3 lilitan). Kemampuan **Hembusan** dan **Nyala** terbuka.
-3. **Kaldera** — Malam di atas retakan magma. Ikat empat titik (3, 3, 4, dan 4 lilitan) di tengah hujan api dan pusaran, lalu **Lesat** menembus celah tanduk.
-4. **Daratan** — Cahaya fajar. Pulau hijau bangkit dari danau. Terbanglah bebas dan lihat peringkat bulu emasmu (1-5).
+3. **Kaldera** — Malam di atas retakan magma. Ikat empat titik (2, 2, 3, dan 3 lilitan) di tengah hujan api, pusaran, dan semburan magma (inti melukai, tepi mengangkat dan mengisi Angin), lalu **Lesat** menembus celah tanduk.
+4. **Daratan** — Cahaya fajar. Pulau hijau bangkit dari danau. Nyalakan kembali tujuh lentera perahu nelayan, lalu lihat peringkat bulu emasmu (1-5).
 
 Tersedia tiga tingkat kesulitan saat memilih Mulai baru: **Santai** (8 bulu), **Normal** (5 bulu), dan **Murka** (3 bulu, terbuka setelah tamat). Titik simpan menyimpan babak tertinggi secara lokal.
 
+Di menu jeda tersedia **Foto** untuk mengorbit burung, mengatur jarak (roda/cubit 4-60 m), menggeser titik pandang (WASD), menyembunyikan baris (`H`), dan menyimpan tangkapan layar PNG (`Enter`).
+
 ## Parameter URL
 
-- `?debug=1` — tampilkan FPS, draw call, partikel, babak, serangan aktif, dan waktu simulasi
+- `?debug=1` — tampilkan FPS, draw call, partikel, babak, serangan aktif, waktu simulasi, dan tombol salin laporan performa 20 detik terakhir
 - `?babak=1..4` — langsung masuk ke babak tertentu
 - `?seed=7` — benih RNG tetap
 - `?kualitas=rendah|sedang|tinggi|ultra|otomatis` — paksa preset grafis
