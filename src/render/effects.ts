@@ -107,12 +107,22 @@ export class Effects {
     this.shake = Math.max(this.shake, 1.15);
   }
 
-  gateBurst(at: Vector3): void {
-    for (let i = 0; i < this.field.scaled(48); i++) {
-      const a = (i / Math.max(1, this.field.scaled(48))) * Math.PI * 2;
-      const v = 10 + this.r() * 14;
-      this.put(at.x, at.y, at.z, Math.cos(a) * v, (this.r() - 0.5) * 10, Math.sin(a) * v, {
-        life: 0.7 + this.r() * 0.6, size: 0.28 + this.r() * 0.3, r: 4.4, g: 2.2, b: 0.55, glow: 1, drag: 2.0, streak: 0.7, round: 1,
+  gateBurst(at: Vector3, scale = 1): void {
+    const count = Math.max(12, Math.round(48 * scale));
+    const n = Math.max(1, this.field.scaled(count));
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2;
+      const v = (10 + this.r() * 14) * scale;
+      this.put(at.x, at.y, at.z, Math.cos(a) * v, (this.r() - 0.5) * 10 * scale, Math.sin(a) * v, {
+        life: 0.7 + this.r() * 0.6,
+        size: (0.28 + this.r() * 0.3) * (0.7 + 0.3 * scale),
+        r: 4.4,
+        g: 2.2,
+        b: 0.55,
+        glow: 1,
+        drag: 2.0,
+        streak: 0.7,
+        round: 1,
       });
     }
   }

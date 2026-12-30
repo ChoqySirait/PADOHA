@@ -1,5 +1,5 @@
 import { Vector3 } from 'three';
-import { ACTS, ActId, Difficulty, RETRY_FADE_SECONDS } from '../config/acts';
+import { ACT4_RISE_DURATION, ACTS, ActId, Difficulty, RETRY_FADE_SECONDS } from '../config/acts';
 import { SKILLS } from '../config/tuning';
 import { Autopilot } from '../game/autopilot';
 import { Session } from '../game/session';
@@ -167,6 +167,10 @@ export class Director {
         this.engine.effects.bound(at);
         this.audio?.play('win');
         this.slow = 0.6;
+      },
+      lantern: (_idx, litCount, at) => {
+        this.engine.effects.gateBurst(at, 0.55);
+        this.audio?.playGate(litCount - 1);
       },
       actFailed: (act) => {
         this.retryAct = act;
@@ -344,18 +348,25 @@ export class Director {
       return;
     }
     const cam = this.engine.cameraRig.camera;
-    const target = s.campaign.stage === 'gates'
-      ? s.campaign.gatePos
-      : s.campaign.stage === 'hornFinale'
-        ? s.campaign.hornTarget
-        : s.active
-          ? s.active.center
-          : s.dragon.points[0]!;
-    const isKnot = s.active !== null || s.campaign.stage === 'gates' || s.campaign.stage === 'hornFinale';
-    if (s.campaign.stage === 'island' || s.campaign.stage === 'roar') {
+    const isIsland = s.campaign.stage === 'island';
+    if (s.campaign.stage === 'roar') {
       this.hud.setMarker(false, 0, 0, 0, false, false, 0);
       return;
     }
+    if (isIsland && (s.campaign.islandClock < ACT4_RISE_DURATION || !s.campaign.hasUnlitLantern)) {
+      this.hud.setMarker(false, 0, 0, 0, false, false, 0);
+      return;
+    }
+    const target = isIsland
+      ? s.campaign.nearestLanternPos
+      : s.campaign.stage === 'gates'
+        ? s.campaign.gatePos
+        : s.campaign.stage === 'hornFinale'
+          ? s.campaign.hornTarget
+          : s.active
+            ? s.active.center
+            : s.dragon.points[0]!;
+    const isKnot = isIsland || s.active !== null || s.campaign.stage === 'gates' || s.campaign.stage === 'hornFinale';
     const dist = target.distanceTo(s.flight.position);
     const w = window.innerWidth;
     const h = window.innerHeight;
@@ -399,7 +410,8 @@ export class Director {
     } else {
       sy = Math.max(pad, sy - 24);
     }
-    const hide = !offscreen && (s.flight.orbiting || dist < 25);
+    const hideDist = isIsland ? 14 : 25;
+    const hide = !offscreen && (s.flight.orbiting || dist < hideDist);
     const danger = offscreen && (s.dragon.state === 'aim' || s.dragon.state === 'slam');
     this.hud.setMarker(!hide, sx, Math.min(sy, h * 0.78), dist, isKnot, offscreen, angle, danger);
   }

@@ -35,6 +35,7 @@ export interface HudCopy {
   readonly bound: readonly string[];
   readonly won: string;
   readonly lost: string;
+  readonly lanternsLitNote: string;
   readonly time: string;
   readonly hits: string;
   readonly perfectParries: string;
@@ -115,7 +116,7 @@ const ID_COPY: Copy = {
     1: { name: 'Turun', line: 'Ikuti tujuh gerbang cahaya di atas danau tenang.' },
     2: { name: 'Badai', line: 'Ikat tubuh naga sebelum amarahnya menelan langit.' },
     3: { name: 'Kaldera', line: 'Di atas bara purba, kunci seluruh ikatan dan tembus tanduknya.' },
-    4: { name: 'Daratan', line: 'Bumi naik dari dalam air. Terbanglah bebas di cahaya fajar.' },
+    4: { name: 'Daratan', line: 'Bumi naik dari dalam air. Nyalakan kembali lentera para nelayan.' },
   },
   difficulties: {
     relaxed: { name: 'Santai', desc: '8 bulu · tanda lebih lama', locked: '' },
@@ -175,6 +176,7 @@ const ID_COPY: Copy = {
     bound: ['Ikatan pertama terkunci', 'Ikatan kedua terkunci', 'Ikatan ketiga terkunci', 'Naga Padoha terikat'],
     won: 'Bumi kembali tenang',
     lost: 'Cahayamu padam',
+    lanternsLitNote: 'Danau kembali terang',
     time: 'Waktu',
     hits: 'Luka',
     perfectParries: 'Tangkisan tepat',
@@ -301,7 +303,7 @@ const EN_COPY: Copy = {
     1: { name: 'Descent', line: 'Follow seven rings of light above the calm lake.' },
     2: { name: 'Storm', line: 'Bind the serpent before its wrath consumes the sky.' },
     3: { name: 'Caldera', line: 'Above ancient embers, lock every knot and strike between the horns.' },
-    4: { name: 'Land', line: 'The earth rises from the water. Fly freely in the dawn.' },
+    4: { name: 'Land', line: 'The earth rises from the water. Relight the fishermen\'s lanterns.' },
   },
   difficulties: {
     relaxed: { name: 'Relaxed', desc: '8 feathers · longer telegraphs', locked: '' },
@@ -361,6 +363,7 @@ const EN_COPY: Copy = {
     bound: ['First knot locked', 'Second knot locked', 'Third knot locked', 'Naga Padoha is bound'],
     won: 'The earth is still again',
     lost: 'Your light has gone out',
+    lanternsLitNote: 'The lake shines again',
     time: 'Time',
     hits: 'Hits',
     perfectParries: 'Perfect parries',

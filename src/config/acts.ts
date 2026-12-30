@@ -55,6 +55,9 @@ export const HORN_TARGET_OFFSET_Y = 9;
 export const HORN_TARGET_RADIUS = 7;
 export const ACT4_RISE_DURATION = 20;
 export const ACT4_DURATION = 40;
+export const ACT4_MAX_DURATION = 110;
+export const ACT4_AFTER_ALL_LIT = 4;
+export const LANTERN_RADIUS = 13;
 export const RETRY_FADE_SECONDS = 0.6;
 export const ACT_BANNER_SECONDS = 3.0;
 

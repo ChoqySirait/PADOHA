@@ -214,6 +214,10 @@ export class RenderEngine {
     this.rain.update(this.moods.rain);
     this.updateSurge(dt);
     this.life.update(s.time, s.storm);
+    const useAct4Lanterns = s.campaign.stage === 'island' || (s.campaign.act === 4 && s.campaign.stage === 'done');
+    for (let i = 0; i < s.campaign.lanterns.length; i++) {
+      this.setLantern(i, useAct4Lanterns ? s.campaign.lanterns[i]! : 1);
+    }
     this.birdPos.lerpVectors(s.flight.previous, s.flight.position, alpha);
     this.bird.setVisible(flying && s.phase !== 'lost');
     if (this.bird.update(s, dt, this.birdPos, this.cameraRig.camera.position) && flying) this.onFlap();

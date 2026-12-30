@@ -27,6 +27,7 @@ export function computeFeatherRank(s: Session): number {
 export class ResultsScreen {
   readonly element = document.createElement('div');
   private readonly titleEl: HTMLElement;
+  private readonly noteEl: HTMLElement;
   private readonly badgeEl: HTMLElement;
   private readonly rankRow: HTMLElement;
   private readonly rankFeathers: HTMLElement[] = [];
@@ -43,6 +44,8 @@ export class ResultsScreen {
     this.element.className = 'hud-results';
     this.titleEl = document.createElement('h2');
     this.titleEl.className = 'hud-end-title';
+    this.noteEl = document.createElement('p');
+    this.noteEl.className = 'results-note';
     this.badgeEl = document.createElement('div');
     this.badgeEl.className = 'results-badge';
     this.rankRow = document.createElement('div');
@@ -83,7 +86,7 @@ export class ResultsScreen {
     this.titleBtn.addEventListener('click', onToTitle);
     actions.append(this.againBtn, this.titleBtn);
 
-    this.element.append(this.titleEl, this.badgeEl, this.rankRow, this.tableEl, this.bestEl, actions);
+    this.element.append(this.titleEl, this.noteEl, this.badgeEl, this.rankRow, this.tableEl, this.bestEl, actions);
     this.setCopy(copy);
   }
 
@@ -111,6 +114,9 @@ export class ResultsScreen {
     const rank = won ? computeFeatherRank(s) : 1;
     const diff: Difficulty = s.campaign.difficulty;
     this.titleEl.textContent = won ? this.copy.won : this.copy.lost;
+    const showLit = won && s.campaign.act === 4 && s.campaign.allLanternsLit;
+    this.noteEl.textContent = showLit ? this.copy.lanternsLitNote : '';
+    this.noteEl.style.display = showLit ? '' : 'none';
 
     let best: BestRecord | undefined;
     let isNewBest = false;

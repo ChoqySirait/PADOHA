@@ -881,6 +881,15 @@ canvas#c {
   opacity: 1;
 }
 
+.hud-lanterns {
+  font-family: var(--font-display);
+  font-size: calc(1.15rem * var(--ui-scale));
+  letter-spacing: 0.1em;
+  color: var(--c-gold);
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 2px 10px rgba(10, 13, 20, 0.92), 0 0 8px rgba(242, 165, 65, 0.35);
+}
+
 .hud-hint,
 .hud-banner {
   position: absolute;
@@ -936,6 +945,14 @@ canvas#c {
   font-family: var(--font-display);
   font-weight: 400;
   font-size: calc(clamp(2.2rem, 5.4vw, 4.4rem) * var(--ui-scale));
+}
+
+.results-note {
+  margin: -0.35rem 0 0;
+  font-family: var(--font-display);
+  font-size: calc(1.2rem * var(--ui-scale));
+  letter-spacing: 0.08em;
+  color: var(--c-gold);
 }
 
 .hud-end-stats {

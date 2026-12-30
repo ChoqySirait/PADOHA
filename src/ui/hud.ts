@@ -32,6 +32,7 @@ export class Hud {
   private readonly wind: HTMLElement;
   private readonly windWrap: HTMLElement;
   private readonly knots: HTMLElement[] = [];
+  private readonly lanternCounter: HTMLElement;
   private readonly hint: HTMLElement;
   private readonly banner: HTMLElement;
   private readonly actBanner: HTMLElement;
@@ -57,6 +58,7 @@ export class Hud {
   private calloutY = 0;
   private hurt = 0;
   private lastDist = -1;
+  private lastLanternLabel = '';
   private boosted = false;
   private guarded = false;
   private lastDevice: InputDevice = 'keyboard';
@@ -87,6 +89,8 @@ export class Hud {
     this.wind = el('hud-wind-fill', this.windWrap);
     const right = el('hud-knots', this.element);
     for (let i = 0; i < knotCount; i++) this.knots.push(el('hud-knot', right, 'span'));
+    this.lanternCounter = el('hud-lanterns', right, 'span');
+    this.lanternCounter.style.display = 'none';
     this.banner = el('hud-banner', this.element);
     this.actBanner = el('hud-act-banner', this.element);
     this.actTitle = el('hud-act-title', this.actBanner, 'h2');
@@ -227,13 +231,25 @@ export class Hud {
     this.wind.style.transform = `scaleX(${(f.wind / FLIGHT.windMax).toFixed(3)})`;
     this.windWrap.classList.toggle('is-busy', f.wind < FLIGHT.windMax - 1);
     this.windWrap.classList.toggle('is-fast', f.skimming);
-    this.knots.forEach((e, i) => {
-      const k = s.knots[i]!;
-      e.style.display = k.enabled ? '' : 'none';
-      e.style.setProperty('--p', k.bound ? '1' : k.progress.toFixed(3));
-      e.classList.toggle('is-bound', k.bound);
-      e.classList.toggle('is-open', k.active);
-    });
+    const isIsland = s.campaign.stage === 'island';
+    if (isIsland) {
+      this.knots.forEach((e) => { e.style.display = 'none'; });
+      this.lanternCounter.style.display = '';
+      const label = `${s.campaign.lanternLitCount} / ${s.campaign.lanternTotal}`;
+      if (label !== this.lastLanternLabel) {
+        this.lastLanternLabel = label;
+        this.lanternCounter.textContent = label;
+      }
+    } else {
+      this.lanternCounter.style.display = 'none';
+      this.knots.forEach((e, i) => {
+        const k = s.knots[i]!;
+        e.style.display = k.enabled ? '' : 'none';
+        e.style.setProperty('--p', k.bound ? '1' : k.progress.toFixed(3));
+        e.classList.toggle('is-bound', k.bound);
+        e.classList.toggle('is-open', k.active);
+      });
+    }
     this.hurt = Math.max(0, this.hurt - dt * 1.6);
     this.vignette.style.opacity = this.hurt.toFixed(3);
     this.lowHealth.classList.toggle('is-active', s.phase === 'playing' && s.feathers === 1);

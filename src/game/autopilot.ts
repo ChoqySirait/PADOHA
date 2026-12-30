@@ -1,7 +1,9 @@
 import { Vector3 } from 'three';
 import { ATTACKS, GEYSER } from '../config/tuning';
+import { ISLAND } from '../config/world';
 import { ControlState } from '../core/input';
 import { Session } from './session';
+import { waveHeight } from './waves';
 
 /** Pemain otomatis untuk ?autopilot=1 dan tes: mengejar titik ikat, menangkis, dan menghindari serangan. */
 export class Autopilot {
@@ -25,7 +27,7 @@ export class Autopilot {
       out.boost = dist > 28 && f.wind > 30;
       return out;
     }
-    if (c.stage === 'roar' || c.stage === 'island') {
+    if (c.stage === 'roar') {
       this.to.set(Math.cos(s.time * 0.25) * 90, 26, -135 + Math.sin(s.time * 0.25) * 90).sub(f.position);
       const dist = this.to.length();
       const wantYaw = Math.atan2(this.to.x, -this.to.z);
@@ -33,6 +35,30 @@ export class Autopilot {
       const wantPitch = Math.asin(Math.max(-1, Math.min(1, this.to.y / Math.max(dist, 1))));
       out.x = Math.max(-1, Math.min(1, dy * 2));
       out.y = Math.max(-1, Math.min(1, (wantPitch - f.pitch) * 2.5));
+      return out;
+    }
+    if (c.stage === 'island') {
+      if (c.hasUnlitLantern) {
+        this.to.copy(c.nearestLanternPos);
+        const water = waveHeight(this.to.x, this.to.z, s.time, s.storm);
+        this.to.y = Math.max(this.to.y, water + 4.5);
+        const midX = (f.position.x + this.to.x) * 0.5 - ISLAND.x;
+        const midZ = (f.position.z + this.to.z) * 0.5 - ISLAND.z;
+        const birdIslandDist = Math.hypot(f.position.x - ISLAND.x, f.position.z - ISLAND.z);
+        if (c.islandRise > 0.2 && (Math.hypot(midX, midZ) < ISLAND.radius + 14 || birdIslandDist < ISLAND.radius + 14)) {
+          this.to.y = Math.max(this.to.y, ISLAND.height * c.islandRise + 10);
+        }
+      } else {
+        this.to.set(Math.cos(s.time * 0.22) * 115, 28, -135 + Math.sin(s.time * 0.22) * 115);
+      }
+      this.to.sub(f.position);
+      const dist = this.to.length();
+      const wantYaw = Math.atan2(this.to.x, -this.to.z);
+      const dy = Math.atan2(Math.sin(wantYaw - f.yaw), Math.cos(wantYaw - f.yaw));
+      const wantPitch = Math.asin(Math.max(-1, Math.min(1, this.to.y / Math.max(dist, 1))));
+      out.x = Math.max(-1, Math.min(1, dy * 2.2));
+      out.y = Math.max(-1, Math.min(1, (wantPitch - f.pitch) * 2.6));
+      out.boost = c.hasUnlitLantern && dist > 30 && f.wind > 25;
       return out;
     }
     if (c.stage === 'hornFinale') {

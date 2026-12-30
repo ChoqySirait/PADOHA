@@ -3,7 +3,9 @@ import {
   ACT1_EMERGE_SECONDS,
   ACT1_GATES,
   ACT1_SILENCE_SECONDS,
+  ACT4_AFTER_ALL_LIT,
   ACT4_DURATION,
+  ACT4_MAX_DURATION,
   ACT4_RISE_DURATION,
   ACTS,
   ActId,
@@ -11,8 +13,11 @@ import {
   GATE_RADIUS,
   HORN_TARGET_OFFSET_Y,
   HORN_TARGET_RADIUS,
+  LANTERN_RADIUS,
 } from '../config/acts';
 import { DRAGON } from '../config/tuning';
+import { BOATS } from '../config/world';
+import { boatPosition } from './boats';
 import { DragonMotion } from './dragon-motion';
 import { Flight } from './flight';
 import { waveHeight } from './waves';
@@ -45,6 +50,11 @@ export class Campaign {
   islandClock = 0;
   islandRise = 0;
   musicSilence = false;
+  readonly lanterns: number[] = BOATS.map(() => 0);
+  lanternLitCount = 0;
+  allLanternsLitAt: number | null = null;
+  readonly nearestLanternPos = new Vector3();
+  hasUnlitLantern = false;
   readonly stats: RunStats = {
     hits: 0,
     perfectParries: 0,
@@ -55,6 +65,7 @@ export class Campaign {
   };
 
   private readonly tmp = new Vector3();
+  private readonly boatTmp = new Vector3();
 
   configure(act: ActId | null, difficulty: Difficulty, resetTotal = false): void {
     this.act = act;
@@ -66,6 +77,10 @@ export class Campaign {
     this.islandClock = 0;
     this.islandRise = 0;
     this.musicSilence = false;
+    for (let i = 0; i < this.lanterns.length; i++) this.lanterns[i] = 0;
+    this.lanternLitCount = 0;
+    this.allLanternsLitAt = null;
+    this.hasUnlitLantern = act === 4;
     this.stats.actTime = 0;
     if (resetTotal) {
       this.stats.hits = 0;
@@ -82,6 +97,14 @@ export class Campaign {
 
   get gateCount(): number {
     return ACT1_GATES.length;
+  }
+
+  get lanternTotal(): number {
+    return this.lanterns.length;
+  }
+
+  get allLanternsLit(): boolean {
+    return this.lanternLitCount >= this.lanterns.length;
   }
 
   get activeConfig() {
@@ -186,10 +209,46 @@ export class Campaign {
     }
   }
 
-  stepIsland(dt: number, onFinish: () => void): void {
+  stepIsland(
+    dt: number,
+    time: number,
+    storm: number,
+    flight: Flight,
+    onLantern: (index: number, litCount: number, at: Vector3) => void,
+    onFinish: () => void,
+  ): void {
     this.islandClock += dt;
     this.islandRise = Math.min(1, this.islandClock / ACT4_RISE_DURATION);
-    if (this.islandClock >= ACT4_DURATION) {
+
+    for (let i = 0; i < this.lanterns.length; i++) {
+      if (this.lanterns[i] === 1) continue;
+      boatPosition(i, time, storm, this.boatTmp);
+      if (flight.position.distanceTo(this.boatTmp) <= LANTERN_RADIUS) {
+        this.lanterns[i] = 1;
+        this.lanternLitCount += 1;
+        if (this.lanternLitCount >= this.lanterns.length && this.allLanternsLitAt === null) {
+          this.allLanternsLitAt = this.islandClock;
+        }
+        onLantern(i, this.lanternLitCount, this.boatTmp);
+      }
+    }
+
+    let bestD = Infinity;
+    this.hasUnlitLantern = false;
+    for (let i = 0; i < this.lanterns.length; i++) {
+      if (this.lanterns[i] === 1) continue;
+      boatPosition(i, time, storm, this.boatTmp);
+      const d = flight.position.distanceToSquared(this.boatTmp);
+      if (d < bestD) {
+        bestD = d;
+        this.nearestLanternPos.set(this.boatTmp.x, this.boatTmp.y + 2.5, this.boatTmp.z);
+        this.hasUnlitLantern = true;
+      }
+    }
+
+    const allLitDone = this.allLanternsLitAt !== null
+      && this.islandClock >= Math.max(ACT4_DURATION, this.allLanternsLitAt + ACT4_AFTER_ALL_LIT);
+    if (allLitDone || this.islandClock >= ACT4_MAX_DURATION) {
       this.stage = 'done';
       onFinish();
     }

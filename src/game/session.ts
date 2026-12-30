@@ -38,6 +38,7 @@ export interface SessionEvents {
   act1Emerge?(): void;
   hornPrompt?(): void;
   hornStrike?(at: Vector3): void;
+  lantern?(index: number, litCount: number, at: Vector3): void;
   actFailed?(act: ActId): void;
   gust?(origin: Vector3): void;
   blaze?(): void;
@@ -349,9 +350,14 @@ export class Session {
     }
     if (stage === 'island') {
       this.dragon.calmSink = Math.min(1, this.campaign.islandRise * 0.85);
-      this.campaign.stepIsland(dt, () => {
-        this.setPhase('won');
-      });
+      this.campaign.stepIsland(
+        dt,
+        this.time,
+        this.storm,
+        this.flight,
+        (idx, litCount, at) => this.events.lantern?.(idx, litCount, at),
+        () => this.setPhase('won'),
+      );
       return;
     }
 
