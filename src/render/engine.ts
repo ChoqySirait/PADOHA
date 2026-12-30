@@ -175,18 +175,21 @@ export class RenderEngine {
     this.life.setLantern(i, lit);
   }
 
-  async warmup(): Promise<void> {
+  async warmup(onProgress?: (stage: 'shaders' | 'frame' | 'done') => Promise<void> | void): Promise<void> {
     this.bird.setVisible(true);
     this.gates.setWarmup(true);
     this.shared.uMagma.value = 1;
     this.rain.update(1);
     this.land.setRise(0.5);
+    await onProgress?.('shaders');
     await this.renderer.compileAsync(this.scene, this.cameraRig.camera);
+    await onProgress?.('frame');
     this.render(1, 1 / 60);
     this.shared.uMagma.value = 0;
     this.rain.update(0);
     this.land.setRise(0);
     this.gates.setWarmup(false);
+    await onProgress?.('done');
   }
 
   applySettings(settings: AppSettings): void {

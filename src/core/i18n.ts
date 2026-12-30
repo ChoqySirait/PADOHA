@@ -76,6 +76,16 @@ export interface Copy {
   readonly fullscreen: string;
   readonly exitFullscreen: string;
   readonly loading: string;
+  readonly loadingStages: {
+    readonly init: string;
+    readonly fonts: string;
+    readonly world: string;
+    readonly shaders: string;
+    readonly warmup: string;
+    readonly ready: string;
+  };
+  readonly debugCopyReport: string;
+  readonly debugCopied: string;
   readonly back: string;
   readonly resetDefaults: string;
   readonly playHint: string;
@@ -139,6 +149,16 @@ const ID_COPY: Copy = {
   fullscreen: 'Layar Penuh',
   exitFullscreen: 'Keluar Layar Penuh',
   loading: 'Menyiapkan kaldera',
+  loadingStages: {
+    init: 'Memulai',
+    fonts: 'Memuat huruf',
+    world: 'Membangun kaldera',
+    shaders: 'Menyiapkan shader',
+    warmup: 'Memanaskan adegan',
+    ready: 'Siap',
+  },
+  debugCopyReport: 'Salin laporan',
+  debugCopied: 'Tersalin',
   back: 'Kembali',
   resetDefaults: 'Kembalikan Bawaan',
   playHint: 'Jeda',
@@ -331,6 +351,16 @@ const EN_COPY: Copy = {
   fullscreen: 'Fullscreen',
   exitFullscreen: 'Exit Fullscreen',
   loading: 'Preparing caldera',
+  loadingStages: {
+    init: 'Starting',
+    fonts: 'Loading fonts',
+    world: 'Building caldera',
+    shaders: 'Preparing shaders',
+    warmup: 'Warming up scene',
+    ready: 'Ready',
+  },
+  debugCopyReport: 'Copy report',
+  debugCopied: 'Copied',
   back: 'Back',
   resetDefaults: 'Reset Defaults',
   playHint: 'Pause',

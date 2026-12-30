@@ -1,5 +1,5 @@
 import { ActId, Difficulty } from '../config/acts';
-import { getCopy } from '../core/i18n';
+import { Copy, getCopy } from '../core/i18n';
 import { loadProgress } from '../core/save';
 import { AppSettings, SettingsStore } from '../core/settings';
 import { Director } from '../core/director';
@@ -107,6 +107,11 @@ export class AppShell {
     window.addEventListener('keydown', this.handleKeyDown);
     window.addEventListener('blur', this.handleWindowBlur);
     document.addEventListener('fullscreenchange', this.handleFullscreenChange);
+  }
+
+  setLoadingProgress(fraction: number, stageKey: keyof Copy['loadingStages']): void {
+    const copy = getCopy(this.store.current.locale);
+    this.loading.setProgress(fraction, copy.loadingStages[stageKey]);
   }
 
   finishLoading(): void {
