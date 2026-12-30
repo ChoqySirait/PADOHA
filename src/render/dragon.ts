@@ -3,34 +3,14 @@ import {
   RGBAFormat, Scene, ShaderMaterial, Vector3, Vector4,
 } from 'three';
 import { DragonDetailConfig } from '../config/graphics';
-import { DRAGON, KNOT_SEGMENTS } from '../config/tuning';
+import { KNOT_SEGMENTS } from '../config/tuning';
 import { DragonMotion } from '../game/dragon-motion';
 import { bodyRadius } from '../game/session';
 import { SharedUniforms } from './atmosphere';
+import { DragonHair } from './dragon-hair';
 import { DragonHead, buildDragonHead } from './dragon-head';
 import { BODY_FRAG, HEAD_FRAG, HEAD_VERT } from './dragon-skin';
-
-export const SPINE_SEGMENTS = DRAGON.segments;
-
-export const SPINE_GLSL = /* glsl */ `
-uniform sampler2D uSpine;
-const float SN = ${SPINE_SEGMENTS}.0;
-vec4 sp(float u, float row) {
-  float x = clamp(u, 0.0, 1.0) * (SN - 1.0);
-  float i = floor(x);
-  vec4 a = texelFetch(uSpine, ivec2(int(i), int(row)), 0);
-  vec4 b = texelFetch(uSpine, ivec2(int(min(i + 1.0, SN - 1.0)), int(row)), 0);
-  return mix(a, b, x - i);
-}
-void frame(float u, out vec3 c, out vec3 t, out vec3 n, out vec3 b, out float r) {
-  vec4 p = sp(u, 0.0);
-  c = p.xyz;
-  r = p.w;
-  t = normalize(sp(u + 0.008, 0.0).xyz - sp(u - 0.008, 0.0).xyz);
-  n = sp(u, 1.0).xyz;
-  n = normalize(n - t * dot(n, t));
-  b = cross(t, n);
-}`;
+import { SPINE_GLSL, SPINE_SEGMENTS } from './spine';
 
 const BODY_VERT = /* glsl */ `
 ${SPINE_GLSL}
@@ -98,6 +78,9 @@ export class PadohaDragon {
   private readonly uSpine: { value: DataTexture };
   private readonly head: DragonHead;
   private readonly headMat: ShaderMaterial;
+  private readonly hair: DragonHair;
+  private blink = 0;
+  private nextBlink = 3;
   private bodyGeo: CylinderGeometry;
   private readonly bodyMat: ShaderMaterial;
   private readonly body: Mesh;
@@ -127,6 +110,7 @@ export class PadohaDragon {
     this.headMat = this.skin(HEAD_VERT, HEAD_FRAG);
     this.head = buildDragonHead(this.headMat);
     this.head.group.scale.setScalar(1.18);
+    this.hair = new DragonHair(scene, shared, this.skinUniforms());
     scene.add(this.body, this.spikes, this.head.group);
   }
 
@@ -149,7 +133,10 @@ export class PadohaDragon {
       }
       up.addScaledVector(this.tan, -up.dot(this.tan)).normalize();
       const o = i * 4;
-      const r = bodyRadius(i / (n - 1));
+      // Napas mengembang-kempis, dan gumpalan api yang naik di kerongkongan saat membidik.
+      const breath = 1 + Math.sin(time * 1.25 - i * 0.16) * 0.022 * (1 - i / n);
+      const gulp = motion.state === 'aim' || motion.state === 'fire' ? Math.exp(-((i - (1 - this.uCharge.value) * 26 - 2) ** 2) / 14) * 0.24 : 0;
+      const r = bodyRadius(i / (n - 1)) * (breath + gulp);
       this.data[o] = p.x;
       this.data[o + 1] = p.y;
       this.data[o + 2] = p.z;
@@ -183,6 +170,17 @@ export class PadohaDragon {
     const alive = motion.state === 'calm' ? 0 : motion.state === 'stun' ? 0.35 : 1;
     const k = 1 - Math.exp(-2.5 * dt);
     this.uHeat.value += ((alive === 1 ? 1 + motion.charge * 0.8 : alive) - this.uHeat.value) * k;
+    this.nextBlink -= dt;
+    if (this.nextBlink <= 0) {
+      this.nextBlink = 2.2 + (Math.sin(time * 13.7) * 0.5 + 0.5) * 4.5;
+      this.blink = 1;
+    }
+    this.blink = Math.max(0, this.blink - dt * 5.5);
+    const shut = motion.state === 'calm' ? 0.72 : motion.state === 'stun' ? 0.45 : 0;
+    this.head.eyes.uniforms.uLid!.value = Math.max(shut, Math.sin(this.blink * Math.PI));
+    this.head.eyes.uniforms.uWide!.value += ((motion.state === 'aim' || motion.state === 'fire' ? 1 : 0) - this.head.eyes.uniforms.uWide!.value) * k;
+    this.head.eyes.uniforms.uSky!.value.copy(this.shared.uHaze.value);
+    this.hair.update(g.position, this.interpLook, time, dt);
     this.head.eyes.uniforms.uGlow!.value += (Math.max(0.03, alive) - this.head.eyes.uniforms.uGlow!.value) * k;
     this.uKnots.value.forEach((v, i) => {
       const seg = knotSegments?.[i];
@@ -210,6 +208,7 @@ export class PadohaDragon {
 
   dispose(): void {
     this.scene.remove(this.body, this.spikes, this.head.group);
+    this.hair.dispose();
     this.bodyGeo.dispose();
     this.bodyMat.dispose();
     this.spikes.dispose();
@@ -228,12 +227,13 @@ export class PadohaDragon {
     return m;
   }
 
+  private skinUniforms() {
+    return { uSpine: this.uSpine, uBird: this.uBird, uKnots: this.uKnots, uHeat: this.uHeat, uCharge: this.uCharge, uFire: this.uFire };
+  }
+
   private skin(vertexShader: string, fragmentShader: string): ShaderMaterial {
     return new ShaderMaterial({
-      uniforms: {
-        ...this.shared, uSpine: this.uSpine, uBird: this.uBird, uKnots: this.uKnots, uHeat: this.uHeat,
-        uCharge: this.uCharge, uFire: this.uFire,
-      },
+      uniforms: { ...this.shared, ...this.skinUniforms() },
       side: DoubleSide,
       vertexShader,
       fragmentShader,

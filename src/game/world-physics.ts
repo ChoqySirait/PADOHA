@@ -1,5 +1,5 @@
 import { Vector3 } from 'three';
-import { ISLAND, ROCKS } from '../config/world';
+import { ARCH, ISLAND, ROCKS } from '../config/world';
 import { DragonMotion } from './dragon-motion';
 
 interface RockPair {
@@ -76,6 +76,24 @@ export class WorldPhysics {
       }
     }
 
+    for (let i = 1; i < ARCH.length; i++) {
+      const a = ARCH[i - 1]!;
+      const b = ARCH[i]!;
+      const ux = b[0] - a[0];
+      const uy = b[1] - a[1];
+      const uz = b[2] - a[2];
+      const k = Math.max(0, Math.min(1, ((p.x - a[0]) * ux + (p.y - a[1]) * uy + (p.z - a[2]) * uz) / (ux * ux + uy * uy + uz * uz)));
+      this.tmp.set(p.x - a[0] - ux * k, p.y - a[1] - uy * k, p.z - a[2] - uz * k);
+      const d = this.tmp.length();
+      const reach = a[3] + (b[3] - a[3]) * k + 1.0;
+      if (d >= reach || d < 1e-3) continue;
+      p.addScaledVector(this.tmp.divideScalar(d), reach - d);
+      if (time > this.bumpAt && velocity.dot(this.tmp) < -12) {
+        this.bumpAt = time + 0.6;
+        onRockBump(p);
+      }
+    }
+
     if (islandRise > 0.05) {
       const dx = p.x - ISLAND.x;
       const dz = p.z - ISLAND.z;
@@ -108,7 +126,7 @@ export class WorldPhysics {
   }
 
   /** Mendeteksi terbang menembus celah batu karang atau tepat di bawah lengkung badan naga. */
-  checkNearMiss(dt: number, p: Vector3, dragon: DragonMotion): 'gap' | 'arch' | null {
+  checkNearMiss(dt: number, p: Vector3, dragon: DragonMotion, speed = 99): 'gap' | 'arch' | null {
     if (this.archCooldown > 0) this.archCooldown = Math.max(0, this.archCooldown - dt);
     for (const pair of this.pairs) {
       if (pair.cooldown > 0) {
@@ -122,19 +140,19 @@ export class WorldPhysics {
       const pz = p.z - pair.mz;
       const along = Math.abs((px * vx + pz * vz) / pair.len);
       const perp = Math.abs((px * -vz + pz * vx) / pair.len);
-      if (along < Math.max(5, pair.halfWidth) && perp < 6) {
-        pair.cooldown = 3;
+      if (speed > 30 && along < Math.max(5, pair.halfWidth) && perp < 6) {
+        pair.cooldown = 9;
         return 'gap';
       }
     }
 
-    if (this.archCooldown <= 0) {
+    if (this.archCooldown <= 0 && speed > 30) {
       const pts = dragon.points;
       for (let i = 14; i <= Math.min(115, pts.length - 1); i += 2) {
         const seg = pts[i]!;
         const gap = seg.y - p.y;
         if (gap > 0.5 && gap < 5 && Math.hypot(p.x - seg.x, p.z - seg.z) < 3.5) {
-          this.archCooldown = 3;
+          this.archCooldown = 9;
           return 'arch';
         }
       }

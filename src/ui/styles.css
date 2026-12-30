@@ -994,20 +994,12 @@ canvas#c {
 }
 
 .hud-marker-diamond {
-  width: 1.24rem;
-  height: 1.24rem;
-  border: 2.5px solid currentColor;
-  background: rgba(10, 13, 20, 0.72);
-  box-shadow: 0 0 0 2px rgba(10, 13, 20, 0.85);
-  transform: rotate(45deg);
-}
-
-.hud-marker.is-knot .hud-marker-diamond {
-  box-shadow: 0 0 0 2px rgba(10, 13, 20, 0.85), 0 0 12px rgba(242, 165, 65, 0.6);
-}
-
-.hud-marker.is-danger .hud-marker-diamond {
-  box-shadow: 0 0 0 2px rgba(10, 13, 20, 0.85), 0 0 14px rgba(255, 106, 26, 0.75);
+  width: 0.62rem;
+  height: 0.62rem;
+  margin-top: 0.3rem;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 0 2px rgba(10, 13, 20, 0.55), 0 0 14px currentColor;
 }
 
 .hud-marker-arrow {
@@ -1036,6 +1028,10 @@ canvas#c {
 
 .hud-marker.is-offscreen .hud-marker-arrow {
   opacity: 1;
+}
+
+.hud-marker:not(.is-offscreen) .hud-marker-dist {
+  opacity: 0;
 }
 
 .hud-marker-dist {
@@ -1419,8 +1415,8 @@ canvas#c {
 
 .hud-skills {
   display: flex;
-  gap: 0.65rem;
-  margin-bottom: 0.65rem;
+  gap: 1rem;
+  margin-bottom: 1.15rem;
 }
 
 .hud-skill {

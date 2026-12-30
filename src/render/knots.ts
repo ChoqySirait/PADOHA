@@ -6,7 +6,7 @@ const Z = new Vector3(0, 0, 1);
 /** Cincin titik ikat: berdenyut saat menunggu, terisi saat dililit, menjadi tali emas saat terikat. */
 export class KnotRings {
   readonly meshes: Mesh[] = [];
-  private readonly geo = new TorusGeometry(1, 0.022, 8, 96);
+  private readonly geo = new TorusGeometry(1, 0.05, 10, 128);
   private readonly mats: ShaderMaterial[] = [];
   private readonly q = new Quaternion();
   private readonly pos = new Vector3();
@@ -16,13 +16,23 @@ export class KnotRings {
       const mat = new ShaderMaterial({
         transparent: true, depthWrite: false, blending: AdditiveBlending, side: DoubleSide,
         uniforms: { uTime: { value: 0 }, uProgress: { value: 0 }, uBound: { value: 0 }, uShow: { value: 0 } },
-        vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-        fragmentShader: `uniform float uTime, uProgress, uBound, uShow; varying vec2 vUv;
-          void main(){ float done = step(vUv.x, uProgress); float dash = smoothstep(0.35, 0.5, abs(fract(vUv.x * 36.0 - uTime * 0.6) - 0.5) * 2.0);
-          float twist = 0.6 + 0.4 * sin(vUv.x * 190.0 + vUv.y * 6.283);
-          float wait = dash * (0.45 + 0.25 * sin(uTime * 4.0));
-          float a = mix(max(wait, done * 1.3), twist, uBound) * uShow;
-          gl_FragColor = vec4(mix(vec3(1.9, 1.45, 0.95), vec3(3.4, 1.7, 0.45), max(done, uBound)) * a, a); }`,
+        vertexShader: `varying vec2 vUv; varying vec3 vN, vV;
+          void main(){ vUv = uv; vec4 mv = modelViewMatrix * vec4(position, 1.0); vV = -mv.xyz; vN = normalMatrix * normal; gl_Position = projectionMatrix * mv; }`,
+        fragmentShader: `uniform float uTime, uProgress, uBound, uShow; varying vec2 vUv; varying vec3 vN, vV;
+          void main(){
+            float f = abs(dot(normalize(vN), normalize(vV)));
+            float soft = pow(f, 2.6), core = pow(f, 22.0);
+            float a = vUv.x * 6.2831853, y = vUv.y * 6.2831853;
+            float done = smoothstep(0.012, -0.004, vUv.x - uProgress);
+            // Menunggu: helai angin tipis yang berputar dan terputus-putus.
+            float wisp = smoothstep(0.0, 0.9, sin(a * 3.0 - uTime * 2.1) * 0.6 + sin(a * 5.0 + uTime * 1.3) * 0.5) * (0.35 + 0.65 * smoothstep(0.2, 1.0, sin(a * 9.0 + y * 2.0 - uTime * 3.0)));
+            float wait = soft * (0.10 + wisp * 0.34) * (0.8 + 0.2 * sin(uTime * 3.4));
+            float wound = (soft * 0.42 + core * 1.25) * (0.82 + 0.18 * sin(a * 26.0 + y * 2.0 - uTime * 9.0));
+            float head = exp(-abs(vUv.x - uProgress) * 90.0) * step(0.02, uProgress) * soft * 2.2;
+            // Terikat: tali cahaya berpilin.
+            float rope = (0.35 + 0.65 * smoothstep(-0.2, 0.9, sin(a * 40.0 + y * 2.0))) * (soft * 0.55 + core * 0.7);
+            float v = mix(max(wait, done * wound) + head, rope, uBound) * uShow;
+            gl_FragColor = vec4(mix(vec3(1.7, 1.55, 1.25), vec3(3.3, 1.6, 0.42), max(done, uBound)) * v, v); }`,
       });
       const mesh = new Mesh(this.geo, mat);
       mesh.frustumCulled = false;

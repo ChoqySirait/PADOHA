@@ -32,6 +32,7 @@ export class CameraRig {
   private readonly aimDir = new Vector3();
   private readonly lookDir = new Vector3();
   private aimPeek = 0;
+  private shift = 12;
 
   constructor(mode: CameraMode, fov: number) {
     this.camera = new PerspectiveCamera(fov, 1, 0.4, 3000);
@@ -94,8 +95,10 @@ export class CameraRig {
     if (this.playPos.y < water + 1.2) this.playPos.y = water + 1.2;
 
     // Saat naga membidik dari luar layar, geser pandangan paling banyak 12 derajat tanpa mengubah arah terbang.
-    const wantPeek = this.mode === 'play' && s.dragon.state === 'aim' ? 1 : 0;
-    this.aimPeek += (wantPeek - this.aimPeek) * (1 - Math.exp(-5 * dt));
+    // Kemunculan pertama naga ditoleh penuh oleh kamera; kendali terbang tidak berubah.
+    const reveal = s.phase === 'playing' && s.campaign.stage === 'roar' && s.campaign.roarPhase === 'emerge';
+    const wantPeek = this.mode === 'play' && (reveal || s.dragon.state === 'aim') ? 1 : 0;
+    this.aimPeek += (wantPeek - this.aimPeek) * (1 - Math.exp(-(reveal ? 3 : 5) * dt));
     this.tmp.copy(this.playLook);
     if (this.aimPeek > 0.01) {
       this.lookDir.subVectors(this.playLook, this.playPos).normalize();
@@ -104,7 +107,8 @@ export class CameraRig {
       const angle = Math.acos(dot);
       const halfFov = ((this.baseFov * 0.52) * Math.PI) / 180;
       if (angle > halfFov) {
-        const maxShift = (12 * Math.PI) / 180;
+        this.shift += ((reveal ? 80 : 12) - this.shift) * (1 - Math.exp(-3 * dt));
+        const maxShift = (this.shift * Math.PI) / 180;
         const frac = Math.min(1, maxShift / Math.max(angle, 1e-4)) * this.aimPeek;
         const dist = this.playLook.distanceTo(this.playPos);
         this.lookDir.lerp(this.aimDir, frac).normalize();

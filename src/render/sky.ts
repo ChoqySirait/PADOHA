@@ -35,7 +35,9 @@ void main() {
     vec3 cloud = mix(shade, light, lit * lit) + uSunTint * vec3(1.5, 0.62, 0.22) * pow(s, 9.0) * (1.0 - dens) * dens * 2.6;
     cloud += vec3(0.6, 0.68, 0.95) * uFlash * (0.4 + lit);
     cloud += vec3(0.55, 0.10, 0.02) * uMagma * smoothstep(0.35, 0.0, d.y) * dens * 0.35;
-    float fade = smoothstep(0.0, 0.10, d.y);
+    // Saat udara pekat, kaki awan larut ke kabut yang sama dengan lereng gunung.
+    float thick = smoothstep(0.0019, 0.0032, uFogDensity);
+    float fade = smoothstep(0.02 * thick, mix(0.10, 0.62, thick), d.y);
     c = mix(c, light * 0.75, smoothstep(0.5, 0.85, cir) * 0.35 * fade);
     c = mix(c, cloud, dens * 0.93 * fade);
     // Cakram matahari

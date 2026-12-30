@@ -52,6 +52,8 @@ export class DragonMotion {
   private clock = 0;
   private shots = 0;
   private droop = 0;
+  private swayPhase = 0;
+  private stagger = 0;
   private stunDuration: number = DRAGON.stunTime;
   private recoil = 0;
   private flinchTimer = 0;
@@ -137,6 +139,8 @@ export class DragonMotion {
 
     const wantDroop = this.finalStagger ? 0.45 : this.state === 'stun' ? 1 : this.state === 'calm' ? 0.8 : 0;
     this.droop += (wantDroop - this.droop) * (1 - Math.exp(-3 * dt));
+    this.stagger += ((this.finalStagger ? 1 : 0) - this.stagger) * (1 - Math.exp(-1.8 * dt));
+    this.swayPhase += dt * (0.7 + 1.15 * this.stagger);
     const wantRecoil = this.state === 'aim' ? 6 : 0;
     this.recoil += (wantRecoil - this.recoil) * (1 - Math.exp(-(wantRecoil > 0 ? 4 : 9) * dt));
     const slamTele = Math.max(RAGE.minTelegraph, ATTACKS.slamTelegraph * Math.pow(1 - RAGE.telegraphDropPerBind, this.bound) * this.telegraphScale);
@@ -291,8 +295,8 @@ export class DragonMotion {
   private layNeck(w: number): void {
     const [p0, p1, p2, p3] = this.bez as [Vector3, Vector3, Vector3, Vector3];
     const t = this.time;
-    const side = Math.sin(t * (this.finalStagger ? 1.85 : 0.7)) * (this.finalStagger ? 11.5 : 5);
-    const h = (27 + Math.sin(t * 1.1) * 1.6 - this.droop * (this.finalStagger ? 6 : 17) + this.slamLift * 5.2) * (1 - this.slamDip);
+    const side = Math.sin(this.swayPhase) * (5 + 6.5 * this.stagger);
+    const h = (27 + Math.sin(t * 1.1) * 1.6 - this.droop * (17 - 11 * this.stagger) + this.slamLift * 5.2) * (1 - this.slamDip);
     p0.copy(this.anchor);
     p3.copy(this.anchor).addScaledVector(this.toTarget, 15 - this.recoil + this.slamDip * 14);
     p3.y = h;

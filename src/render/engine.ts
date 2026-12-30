@@ -13,11 +13,13 @@ import { Effects } from './effects';
 import { CampaignGates } from './gates';
 import { KnotRings } from './knots';
 import { Flock, Land } from './land';
+import { ShoreLife } from './life';
 import { MoodBlender, MoodName } from './moods';
 import { ParticleField } from './particles';
 import { HdrPipeline } from './post';
 import { Rain } from './rain';
 import { PlanarReflection } from './reflection';
+import { Rocks } from './rocks';
 import { SkyDome } from './sky';
 import { createPuffTexture, createWaterTexture } from './textures';
 import { CalderaWater } from './water';
@@ -77,6 +79,8 @@ export class RenderEngine {
   private readonly gates: CampaignGates;
   private readonly land: Land;
   private readonly flock: Flock;
+  private readonly rocks: Rocks;
+  private readonly life: ShoreLife;
   private readonly rain: Rain;
   private readonly moods: MoodBlender;
   private readonly mirror = new PlanarReflection();
@@ -125,6 +129,8 @@ export class RenderEngine {
     this.gates = new CampaignGates(this.scene);
     this.land = new Land(this.scene, this.shared);
     this.flock = new Flock(this.scene, this.shared);
+    this.rocks = new Rocks(this.scene, this.shared);
+    this.life = new ShoreLife(this.scene, this.shared);
     this.rain = new Rain(this.scene, this.shared);
     this.particles = new ParticleField(this.scene, this.shared, this.puff, 1500);
     this.effects = new Effects(this.particles);
@@ -161,6 +167,12 @@ export class RenderEngine {
   setIslandRise(v: number): void {
     this.land.setRise(v);
     this.water.setIslandRadius(this.land.shore);
+    this.life.setIsland(v, this.land.level);
+  }
+
+  /** Lentera perahu ke-i di danau: 0 padam, 1 menyala. Letaknya dari boatPosition(). */
+  setLantern(i: number, lit: number): void {
+    this.life.setLantern(i, lit);
   }
 
   async warmup(): Promise<void> {
@@ -201,9 +213,10 @@ export class RenderEngine {
     this.moods.update(dt);
     this.rain.update(this.moods.rain);
     this.updateSurge(dt);
+    this.life.update(s.time, s.storm);
     this.birdPos.lerpVectors(s.flight.previous, s.flight.position, alpha);
     this.bird.setVisible(flying && s.phase !== 'lost');
-    if (this.bird.update(s, dt, this.birdPos) && flying) this.onFlap();
+    if (this.bird.update(s, dt, this.birdPos, this.cameraRig.camera.position) && flying) this.onFlap();
     if (!flying) this.bird.uBird.value.set(0, -500, 0);
     for (let i = 0; i < 4; i++) this.knotSegs[i] = s.knots[i]?.segment ?? 0;
     this.dragon.update(s.dragon, s.time, dt, this.knotSegs, alpha);
@@ -265,7 +278,7 @@ export class RenderEngine {
   dispose(): void {
     this.canvas.removeEventListener('webglcontextlost', this.handleContextLost);
     this.canvas.removeEventListener('webglcontextrestored', this.handleContextRestored);
-    for (const part of [this.sky, this.caldera, this.dragon, this.bird, this.water, this.knots, this.gates, this.land, this.flock, this.rain, this.particles, this.mirror, this.post, this.ripple, this.puff, this.renderer]) {
+    for (const part of [this.sky, this.caldera, this.dragon, this.bird, this.water, this.knots, this.gates, this.land, this.flock, this.rocks, this.life, this.rain, this.particles, this.mirror, this.post, this.ripple, this.puff, this.renderer]) {
       part.dispose();
     }
   }
@@ -313,6 +326,7 @@ export class RenderEngine {
     this.water.applyDetail(w, v.reflections);
     this.particles.setBudget(w.particles);
     this.rain.setBudget(w.particles);
+    this.life.setBudget(w.particles);
     this.post.applySettings({ bloom: v.bloom, antialias: v.antialias, brightness: this.settings.brightness });
     this.resize();
   }

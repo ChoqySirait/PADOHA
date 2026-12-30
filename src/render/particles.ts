@@ -64,7 +64,7 @@ export class ParticleField {
       blendDst: OneMinusSrcAlphaFactor,
       vertexShader: /* glsl */ `
         attribute vec4 aPos, aVel, aCol, aExt;
-        varying vec2 vQ; varying vec4 vCol; varying vec3 vExt, vW; varying float vSeed;
+        varying vec2 vQ; varying vec4 vCol; varying vec3 vExt, vW; varying float vSeed, vH;
         void main() {
           vec4 mv = viewMatrix * vec4(aPos.xyz, 1.0);
           vec2 q = position.xy * 2.0; vQ = q; vCol = aCol; vExt = aExt.xyz; vSeed = aVel.w; vW = aPos.xyz;
@@ -74,14 +74,17 @@ export class ParticleField {
           float a = vSeed * 6.283 + (vSeed - 0.5) * aExt.w * 1.6;
           vec2 spin = mat2(cos(a), sin(a), -sin(a), cos(a)) * q;
           float st = aExt.y;
-          vec2 line = dir * q.y * (1.0 + min(sl * 0.06, 9.0) * st) + vec2(-dir.y, dir.x) * q.x * mix(1.0, 0.32, st);
-          mv.xy += mix(spin, line, step(0.01, st)) * aPos.w * 0.5;
+          vec2 line = dir * q.y * (1.0 + min(sl * 0.06, 9.0) * st) + vec2(dir.y, -dir.x) * q.x * mix(1.0, 0.32, st);
+          vec2 off = mix(spin, line, step(0.01, st)) * aPos.w * 0.5;
+          mv.xy += off;
+          // Sprite besar memudar sebelum menyentuh air supaya tidak terpotong garis lurus.
+          vH = aPos.w < 3.0 ? 1.0 : smoothstep(0.0, aPos.w * 0.30, aPos.y + off.x * viewMatrix[1][0] + off.y * viewMatrix[1][1]);
           gl_Position = projectionMatrix * mv;
         }`,
       fragmentShader: /* glsl */ `
         ${ATMOSPHERE_GLSL}
         uniform sampler2D uPuff;
-        varying vec2 vQ; varying vec4 vCol; varying vec3 vExt, vW; varying float vSeed;
+        varying vec2 vQ; varying vec4 vCol; varying vec3 vExt, vW; varying float vSeed, vH;
         void main() {
           float r = length(vQ);
           float soft = exp(-r * r * 4.5) * smoothstep(1.0, 0.6, r);
@@ -89,7 +92,7 @@ export class ParticleField {
           vec4 t = texture2D(uPuff, (vQ * 0.49 + 0.5 + vec2(mod(cell, 2.0), floor(cell * 0.5))) * 0.5);
           float a = mix(t.r, soft, vExt.z) * vCol.a;
           float dc = distance(cameraPosition, vW);
-          a *= smoothstep(0.6, 4.0, dc) * mix(smoothstep(-1.2, 1.2, vW.y + vQ.y), 1.0, vExt.x);
+          a *= vH * smoothstep(0.6, 4.0, dc) * mix(smoothstep(-1.2, 1.2, vW.y + vQ.y), 1.0, vExt.x);
           if (a < 0.003) discard;
           vec3 c = vCol.rgb * mix(0.55 + 0.75 * t.g, 1.0, max(vExt.z, vExt.x * 0.7));
           vec3 lit = c * (1.0 + uFlash * 2.0);

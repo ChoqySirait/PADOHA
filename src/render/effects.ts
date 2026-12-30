@@ -130,6 +130,28 @@ export class Effects {
     this.shake = Math.max(this.shake, 0.22);
   }
 
+  /** Semburan magma. grow 0..1 = tanda di permukaan, erupt = tiang api. Panggil setiap frame selama berlangsung. */
+  magmaColumn(dt: number, x: number, z: number, grow: number, erupt: boolean): void {
+    this.every(`magma${Math.round(x)}`, erupt ? 0.012 : 0.05, dt, () => {
+      const a = this.r() * Math.PI * 2;
+      const o = erupt ? this.r() * 2.6 : 1 + this.r() * (2 + grow * 5);
+      const px = x + Math.cos(a) * o;
+      const pz = z + Math.sin(a) * o;
+      const up = erupt ? 30 + this.r() * 26 : 2 + grow * 7 * this.r();
+      const out = erupt ? 2 + this.r() * 7 : 1.5;
+      this.put(px, 0.4, pz, Math.cos(a) * out, up, Math.sin(a) * out, {
+        life: erupt ? 1.3 + this.r() * 1.1 : 0.6 + this.r() * 0.5, size: erupt ? 2.0 + this.r() * 2.6 : 0.9 + this.r() * 1.1, grow: erupt ? 0.6 : 0.8,
+        r: 5.4, g: 1.15 + this.r() * 0.9, b: 0.09, alpha: 0.95, glow: 1, gravity: erupt ? 26 : 6, drag: 0.25, streak: erupt ? 0.55 : 0,
+      });
+      if (erupt && this.r() < 0.14) {
+        this.put(px, 16 + this.r() * 12, pz, Math.cos(a) * 5, 9, Math.sin(a) * 5, {
+          life: 2.6 + this.r() * 1.6, size: 3.2 + this.r() * 3, grow: 5, r: 0.15, g: 0.085, b: 0.070, alpha: 0.26, drag: 0.9, gravity: -1,
+        });
+      }
+    });
+    if (erupt) this.shake = Math.max(this.shake, 0.22);
+  }
+
   islandShore(dt: number, shoreRadius: number): void {
     if (shoreRadius <= 2) return;
     this.every('pulau', 0.08, dt, () => {
@@ -343,7 +365,7 @@ export class Effects {
       const spread = s.skills.blazeActive ? 1.2 : 0.5;
       this.put(p.x - f.forward.x + this.s() * spread, p.y + this.s() * (s.skills.blazeActive ? 0.9 : 0.3), p.z - f.forward.z + this.s() * spread, f.forward.x * 5 + this.s(), this.s(), f.forward.z * 5 + this.s(), {
         life: s.skills.blazeActive ? 1.1 + this.r() * 0.6 : 0.9 + this.r() * 0.8,
-        size: s.skills.blazeActive ? 0.16 + this.r() * 0.18 : 0.1 + this.r() * 0.13,
+        size: s.skills.blazeActive ? 0.09 + this.r() * 0.11 : 0.045 + this.r() * 0.06,
         r: s.skills.blazeActive ? 5.2 : 4,
         g: s.skills.blazeActive ? 2.8 : 2.1,
         b: s.skills.blazeActive ? 0.75 : 0.6,

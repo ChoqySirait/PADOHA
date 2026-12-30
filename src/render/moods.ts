@@ -32,12 +32,12 @@ export const MOODS: Readonly<Record<MoodName, Mood>> = {
     sun: [1, 1, 1], ambient: [1, 1, 1], sunHeight: 0.085, fog: 0.0017, magma: 0, rain: 0, cloud: 0, storm: 1.1,
   },
   badai: {
-    zenith: [0.020, 0.032, 0.046], mid: [0.060, 0.082, 0.100], haze: [0.105, 0.135, 0.150], horizon: [0.215, 0.240, 0.235],
-    sun: [0.20, 0.44, 0.92], ambient: [0.80, 0.96, 1.05], sunHeight: 0.17, fog: 0.0036, magma: 0, rain: 1, cloud: 0.24, storm: 2.1,
+    zenith: [0.016, 0.026, 0.040], mid: [0.040, 0.058, 0.074], haze: [0.072, 0.097, 0.112], horizon: [0.175, 0.198, 0.195],
+    sun: [0.20, 0.44, 0.92], ambient: [0.80, 0.96, 1.05], sunHeight: 0.17, fog: 0.0033, magma: 0, rain: 1, cloud: 0.24, storm: 2.1,
   },
   kaldera: {
-    zenith: [0.005, 0.006, 0.016], mid: [0.020, 0.017, 0.036], haze: [0.060, 0.028, 0.030], horizon: [0.300, 0.075, 0.028],
-    sun: [0.17, 0.09, 0.07], ambient: [0.36, 0.31, 0.44], sunHeight: 0.06, fog: 0.0024, magma: 1, rain: 0.12, cloud: 0.10, storm: 1.6,
+    zenith: [0.006, 0.010, 0.022], mid: [0.020, 0.026, 0.044], haze: [0.040, 0.036, 0.046], horizon: [0.120, 0.052, 0.036],
+    sun: [0.10, 0.20, 0.44], ambient: [0.40, 0.50, 0.72], sunHeight: 0.30, fog: 0.0027, magma: 1, rain: 0, cloud: 0.10, storm: 1.6,
   },
   daratan: {
     zenith: [0.105, 0.220, 0.430], mid: [0.360, 0.420, 0.540], haze: [0.560, 0.500, 0.500], horizon: [1.050, 0.640, 0.400],

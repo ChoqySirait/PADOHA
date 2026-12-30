@@ -27,6 +27,7 @@ export class Director {
   private readonly bot = new Autopilot();
   private readonly rnd: () => number;
   private hitstop = 0;
+  private praiseAt = 0;
   private slow = 0;
   private retryAct: ActId | null = null;
   private retryTimer = 0;
@@ -114,6 +115,9 @@ export class Director {
       },
       nearMiss: () => {
         this.audio?.play('nearMiss');
+        // Kata pujian tetap terasa berharga kalau jarang muncul.
+        if (this.session.time < this.praiseAt) return;
+        this.praiseAt = this.session.time + 7;
         this.calloutNearBird('nearMiss');
       },
       knotSlip: () => {
@@ -217,6 +221,7 @@ export class Director {
     this.input.release();
     this.input.enabled = true;
     this.nextBolt = 7;
+    this.praiseAt = 0;
   }
 
   pause(): void {
@@ -277,7 +282,7 @@ export class Director {
         this.retryTimer = 0;
         this.hud.setRetryFade(0);
         this.session.flight.reset(-20, 13, 34, 0.1);
-        this.session.enterAct(act);
+        this.session.retryAct(act);
         this.engine.bird.resetTrail(this.session.flight.position);
         this.input.release();
         this.input.enabled = true;

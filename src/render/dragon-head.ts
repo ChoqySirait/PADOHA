@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, Group, Mesh, ShaderMaterial, SphereGeometry } from 'three';
+import { BufferAttribute, BufferGeometry, Color, Group, Mesh, ShaderMaterial, SphereGeometry } from 'three';
 import { meshFromSdf, smin } from './surface-nets';
 
 const mix = (a: number, b: number, t: number): number => a + (b - a) * t;
@@ -112,11 +112,26 @@ export function buildDragonHead(skin: ShaderMaterial): DragonHead {
   const eyeGeo = new SphereGeometry(1, 20, 14);
   const mawGeo = new SphereGeometry(1, 20, 14);
   const eyes = new ShaderMaterial({
-    uniforms: { uGlow: { value: 1 } },
-    vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: `uniform float uGlow; varying vec3 vP;
-      void main(){ float slit = 0.02 + 0.98 * smoothstep(0.07, 0.17, abs(vP.z + 0.2) + vP.y * vP.y * 0.14); float r = length(vP.yz + vec2(0.0, 0.25));
-      vec3 iris = mix(vec3(2.6, 1.05, 0.12), vec3(0.55, 0.06, 0.008), smoothstep(0.15, 0.8, r)) * (0.7 + 0.3 * sin(atan(vP.y, vP.z + 0.2) * 22.0)); gl_FragColor = vec4(iris * slit * uGlow, 1.0); }`,
+    uniforms: { uGlow: { value: 1 }, uLid: { value: 0 }, uWide: { value: 0 }, uSky: { value: new Color() } },
+    vertexShader: `varying vec3 vP, vW, vN; void main(){ vP = position; vW = (modelMatrix * vec4(position, 1.0)).xyz; vN = normalize(mat3(modelMatrix) * normal);
+      gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0); }`,
+    fragmentShader: `uniform float uGlow, uLid, uWide; uniform vec3 uSky; varying vec3 vP, vW, vN;
+      float h(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); }
+      float ns(vec2 p){ vec2 i = floor(p), f = fract(p); f *= f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
+      void main(){
+        vec2 q = vec2(vP.z + 0.22, vP.y - 0.02); float r = length(q * vec2(1.0, 0.92)), a = atan(q.y, q.x);
+        float fib = ns(vec2(a * 9.0, r * 5.0)) * 0.6 + ns(vec2(a * 23.0, r * 9.0 + 4.0)) * 0.4;
+        float slit = smoothstep(0.0, 0.055, abs(q.x) - mix(0.055, 0.135, uWide) * (1.0 - q.y * q.y * 2.4));
+        vec3 iris = mix(vec3(1.55, 0.62, 0.075), vec3(0.42, 0.075, 0.010), smoothstep(0.10, 0.58, r)) * (0.35 + 1.1 * fib);
+        iris += vec3(1.3, 0.55, 0.08) * smoothstep(0.17, 0.0, abs(r - 0.20)) * 0.45;
+        vec3 c = mix(iris * slit * (0.35 + 0.9 * uGlow), vec3(0.030, 0.012, 0.008), smoothstep(0.52, 0.62, r));
+        vec3 v = normalize(cameraPosition - vW), n = normalize(vN), rf = reflect(-v, n);
+        c += uSky * 1.6 * (0.04 + 0.9 * pow(1.0 - max(dot(n, v), 0.0), 4.0)) + vec3(2.6, 2.3, 2.0) * smoothstep(0.965, 0.985, dot(rf, normalize(vec3(-0.35, 0.75, 0.55))));
+        // Kelopak menutup dari atas dan bawah
+        float lid = smoothstep(-0.03, 0.03, abs(vP.y + 0.05) - mix(0.72, -0.05, uLid) + vP.z * vP.z * 0.18);
+        c = mix(c, vec3(0.030, 0.034, 0.028) * (0.6 + 0.8 * ns(vP.zy * 9.0)) + uSky * 0.10, lid);
+        gl_FragColor = vec4(c, 1.0);
+      }`,
   });
   const maw = new ShaderMaterial({
     uniforms: { uCharge: { value: 0 }, uTime: { value: 0 } },

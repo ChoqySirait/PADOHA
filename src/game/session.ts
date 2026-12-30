@@ -180,6 +180,22 @@ export class Session {
     this.setPhase('playing');
   }
 
+  /** Mengulang babak setelah bulu habis: ikatan yang sudah terkunci tidak hilang. */
+  retryAct(act: ActId): void {
+    const kept = this.knots.map((k) => k.enabled && k.bound);
+    this.enterAct(act);
+    let n = 0;
+    kept.forEach((held, i) => {
+      const k = this.knots[i]!;
+      if (!held || !k.enabled) return;
+      k.bound = true;
+      k.progress = 1;
+      n += 1;
+    });
+    this.dragon.bound = n;
+    this.updateKnots(0);
+  }
+
   /** Berpindah ke babak berikutnya tanpa memutus kendali pemain. */
   enterAct(act: ActId): void {
     const cfg = ACTS[act];
@@ -280,7 +296,7 @@ export class Session {
       (at) => this.events.bump(at),
       (at) => (this.events.rockBump ? this.events.rockBump(at) : this.events.bump(at)),
     );
-    const gap = this.physics.checkNearMiss(dt, this.flight.position, this.dragon);
+    const gap = this.physics.checkNearMiss(dt, this.flight.position, this.dragon, this.flight.orbiting ? 0 : this.flight.speed);
     if (gap) {
       this.flight.wind = Math.min(FLIGHT.windMax, this.flight.wind + 15);
       this.skills.addBlaze(SKILLS.blazeNearMiss);
@@ -491,7 +507,7 @@ export class Session {
       this.applyTurnDiscount();
     }
     this.dragon.bound = n;
-    if (n === 2) this.feathers = Math.min(this.maxFeathers, this.feathers + 1);
+    if (this.campaign.act !== null || n === 2) this.feathers = Math.min(this.maxFeathers, this.feathers + 1);
     if (!k.everDecayed) this.campaign.stats.unbrokenBindings += 1;
     this.flight.levelOut(0.5);
     this.skills.addBlaze(SKILLS.blazeBind);

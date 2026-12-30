@@ -44,16 +44,20 @@ Satu game 3D web berdurasi 8-10 menit yang terasa seperti karya studio kecil. Se
 - `engine.setMood('turun' | 'badai' | 'kaldera' | 'daratan', detik)`: langit, cahaya, kabut, hujan, dan magma berpindah halus. Nilai ombak yang cocok ada di `MOODS[nama].storm`, dipasang lewat `session.stormGoal`.
 - `engine.setIslandRise(0..1)`: pulau penutup bangkit dari danau, buih pantainya ikut.
 - Gempa dan pusaran di `session.attacks` otomatis membentuk permukaan air.
-- Batu karang ada di `src/config/world.ts`; tabrakannya sudah ditangani `Session`.
+- Batu karang (`ROCKS`), gerbang batu alam (`ARCH`), dan perahu (`BOATS`) ada di `src/config/world.ts`; tabrakan batu sudah ditangani `world-physics.ts`.
+- `boatPosition(i, time, storm, out)` di `src/game/boats.ts`: letak perahu ke-i, logika murni. `engine.setLantern(i, 0..1)`: lentera perahu itu padam atau menyala.
+- `engine.effects.magmaColumn(dt, x, z, grow, erupt)`: dipanggil setiap frame. `erupt = false` dengan `grow` 0..1 = tanda di permukaan; `erupt = true` = tiang magma setinggi sekitar 45 m.
+- `session.retryAct(babak)`: mengulang babak tanpa menghilangkan ikatan yang sudah terkunci.
 
 ## Bagian yang sudah disetel, jangan ditulis ulang
-`dragon-skin.ts`, `dragon-head.ts`, `water.ts`, `particles.ts`, `reflection.ts`, `moods.ts`, `land.ts`, `rain.ts`, `synth.ts`, dan `audio.ts` sudah disetel dengan melihat dan mengukur hasilnya. Tambahkan di sekitarnya. Ubah isinya hanya kalau tugas memintanya, sekecil mungkin.
+`dragon-skin.ts`, `dragon-head.ts`, `water.ts`, `particles.ts`, `reflection.ts`, `moods.ts`, `land.ts`, `rain.ts`, `rocks.ts`, `life.ts`, `caldera.ts`, `sky.ts`, `bird.ts`, `bird-mesh.ts`, `bird-skin.ts`, `trail.ts`, `dragon-hair.ts`, `gates.ts`, `knots.ts`, `synth.ts`, dan `audio.ts` sudah disetel dengan melihat dan mengukur hasilnya. Tambahkan di sekitarnya. Ubah isinya hanya kalau tugas memintanya, sekecil mungkin.
 
 ## Arah visual
 - Palet: malam #0A0D14, air #06222A, kabut #C98A5B, bara #FF6A1A, cahaya #F2A541, tulang #EDE3D0.
 - Emas selalu berarti pemain dan hal yang membantu. Jingga-merah selalu berarti bahaya. Putih hangat selalu berarti kesempatan. Jangan dilanggar.
 - Font: Marcellus (judul) dan Alegreya Sans (teks), dari @fontsource, dihos sendiri.
 - DILARANG: gaya neon cyberpunk, Orbitron, emoji di antarmuka, kartu glassmorphism, garis pemindai, teks yang mengklaim kualitas ("premium", "60 FPS").
+- Hindari kesan buatan mesin: tidak ada bentuk sempurna (lingkaran, torus polos, pola berulang rata), tidak ada satu warna memenuhi layar, tidak ada benda yang disalin persis, dan setiap gerak punya ikutan (tertinggal, melentur, mereda).
 - HUD sesedikit mungkin. Kondisi naga dibaca dari tubuhnya, bukan dari bar.
 
 ## Budaya

@@ -60,7 +60,7 @@ export const ACT_BANNER_SECONDS = 3.0;
 
 /**
  * Tujuh gerbang cahaya Babak 1:
- * dua lurus, satu tinggi, dua rendah 3 m di atas air, satu di antara dua batu karang
+ * dua lurus (yang pertama menembus gerbang batu alam), satu tinggi, dua rendah 3 m di atas air, satu di antara dua batu karang
  * ([-62, 18] dan [-78, 6]), dan satu melintasi lengkung badan naga.
  */
 export const ACT1_GATES: readonly GateSpec[] = [
@@ -68,7 +68,7 @@ export const ACT1_GATES: readonly GateSpec[] = [
   { kind: 'fixed', x: -12, y: 15, z: -72, yaw: 0.1 },
   { kind: 'fixed', x: 12, y: 34, z: -118, yaw: 0.5 },
   { kind: 'skim', x: 48, y: 3.0, z: -90, yaw: 2.3 },
-  { kind: 'skim', x: 22, y: 3.0, z: -28, yaw: 2.9 },
+  { kind: 'skim', x: -14, y: 3.0, z: -22, yaw: 2.5 },
   { kind: 'fixed', x: -72, y: 14, z: 11, yaw: 1.2 },
   { kind: 'dragonArch', x: 0, y: 14, z: -150, yaw: 0 },
 ];
@@ -113,13 +113,13 @@ export const ACTS: Readonly<Record<ActId, ActConfig>> = {
     attacksEnabled: true,
     allowVortex: true,
     knots: [
-      { segment: 8, turns: 3, halfLength: 6 },
-      { segment: 18, turns: 3, halfLength: 6 },
-      { segment: 61, turns: 4, halfLength: 12 },
-      { segment: 108, turns: 4, halfLength: 12 },
+      { segment: 8, turns: 2, halfLength: 6 },
+      { segment: 18, turns: 2, halfLength: 6 },
+      { segment: 61, turns: 3, halfLength: 12 },
+      { segment: 108, turns: 3, halfLength: 12 },
     ],
-    swimSpeedScale: 1.25,
-    aimTime: 0.75,
+    swimSpeedScale: 1.18,
+    aimTime: 0.9,
     hasHornFinale: true,
   },
   4: {

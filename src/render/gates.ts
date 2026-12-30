@@ -1,8 +1,20 @@
-import { AdditiveBlending, DoubleSide, Mesh, Quaternion, Scene, ShaderMaterial, TorusGeometry, Vector3 } from 'three';
+import { AdditiveBlending, DoubleSide, Mesh, Quaternion, RingGeometry, Scene, ShaderMaterial, Vector3 } from 'three';
 import { GATE_RADIUS, HORN_TARGET_RADIUS } from '../config/acts';
 import { Session } from '../game/session';
 
 const Z = new Vector3(0, 0, 1);
+
+/** Pita cincin selebar 0,86..1,14 dengan uv.x = sudut dan uv.y = melintang. */
+function bandGeometry(): RingGeometry {
+  const g = new RingGeometry(0.86, 1.14, 160, 6);
+  const p = g.attributes.position!;
+  const uv = g.attributes.uv!;
+  for (let i = 0; i < p.count; i++) {
+    const col = i % 161;
+    uv.setXY(i, col / 160, Math.floor(i / 161) / 6);
+  }
+  return g;
+}
 
 function ringMaterial(color: string, thicknessPulse = 0): ShaderMaterial {
   return new ShaderMaterial({
@@ -17,27 +29,41 @@ function ringMaterial(color: string, thicknessPulse = 0): ShaderMaterial {
       uPulse: { value: thicknessPulse },
     },
     vertexShader: /* glsl */ `
+      uniform float uTime;
       varying vec2 vUv;
       void main() {
         vUv = uv;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        vec3 p = position;
+        float a = uv.x * 6.2831853;
+        p.xy *= 1.0 + 0.030 * sin(a * 3.0 + uTime * 1.7) + 0.020 * sin(a * 7.0 - uTime * 2.6);
+        p.z += 0.075 * sin(a * 2.0 - uTime * 1.3) + 0.035 * sin(a * 5.0 + uTime * 2.1);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
       }`,
     fragmentShader: /* glsl */ `
       uniform float uTime, uAlpha, uPulse;
       uniform vec3 uColor;
       varying vec2 vUv;
       void main() {
-        float wave = 0.72 + 0.28 * sin(vUv.x * 50.265 - uTime * 3.0);
-        float glow = 0.8 + uPulse * 0.35 * sin(uTime * 5.2);
-        float a = wave * uAlpha * glow;
-        gl_FragColor = vec4(uColor * a, a);
+        // Serat angin yang berputar: tebal-tipis, terputus-putus, dengan inti terang yang merambat.
+        float y = vUv.y * 2.0 - 1.0, a = vUv.x * 6.2831853, s = 0.0;
+        for (int i = 0; i < 4; i++) {
+          float k = float(i);
+          float c = 0.62 * sin(a * (2.0 + k) + uTime * (1.1 + k * 0.5) + k * 1.9);
+          float w = 9.0 + 7.0 * sin(a * (3.0 + k) - uTime * 1.5 + k);
+          float gap = smoothstep(-0.75, 0.35, sin(a * (1.0 + k) - uTime * (2.4 - k * 0.4) + k * 2.7));
+          s += exp(-(y - c) * (y - c) * w) * gap * (0.95 - 0.17 * k);
+        }
+        float spark = pow(max(0.0, sin(a * 2.0 - uTime * 3.4)), 24.0) * exp(-y * y * 9.0) * 1.8;
+        float edge = smoothstep(1.0, 0.65, abs(y));
+        float v = (s * 0.62 + spark) * edge * uAlpha * (0.85 + uPulse * 0.3 * sin(uTime * 5.2));
+        gl_FragColor = vec4(uColor * v, v);
       }`,
   });
 }
 
 /** Gerbang cahaya Babak 1 dan penanda celah tanduk Babak 3. */
 export class CampaignGates {
-  private readonly gateGeo = new TorusGeometry(1, 0.032, 10, 84);
+  private readonly gateGeo = bandGeometry();
   private readonly activeMat = ringMaterial('gold', 0.4);
   private readonly nextMat = ringMaterial('gold', 0.0);
   private readonly hornMat = ringMaterial('white', 1.0);
