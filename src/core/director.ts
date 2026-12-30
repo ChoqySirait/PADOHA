@@ -246,15 +246,43 @@ export class Director {
     if (!this.paused) return;
     this.paused = false;
     this.slow = Math.max(this.slow, 0.6);
+    this.hud.setPhotoHidden(false);
     this.input.release();
     this.input.enabled = true;
     this.audio?.setPaused(false);
+  }
+
+  enterPhotoMode(): void {
+    this.hud.setPhotoHidden(true);
+    this.engine.cameraRig.enterPhoto(this.session.flight.position);
+  }
+
+  exitPhotoMode(): void {
+    this.hud.setPhotoHidden(false);
+    this.engine.cameraRig.exitPhoto();
+  }
+
+  orbitPhoto(dYaw: number, dPitch: number): void {
+    this.engine.cameraRig.orbitPhoto(dYaw, dPitch);
+  }
+
+  zoomPhoto(delta: number): void {
+    this.engine.cameraRig.zoomPhoto(delta);
+  }
+
+  panPhoto(right: number, forward: number, dt: number): void {
+    this.engine.cameraRig.panPhoto(right, forward, dt);
+  }
+
+  capturePhoto(onBlob: (blob: Blob | null) => void): void {
+    this.engine.capturePng(onBlob);
   }
 
   quit(): void {
     this.paused = false;
     this.retryAct = null;
     this.retryTimer = 0;
+    this.hud.setPhotoHidden(false);
     this.hud.setRetryFade(0);
     this.audio?.setPaused(false);
     this.input.enabled = false;
@@ -311,7 +339,7 @@ export class Director {
     if (this.input.pollStart() && s.phase === 'playing') this.onPauseRequest?.();
     const renderDt = this.paused ? 0 : dt;
     this.lightning(renderDt);
-    this.engine.render(alpha, renderDt);
+    this.engine.render(alpha, renderDt, dt);
     if (s.phase !== 'idle' && !this.paused) {
       this.hud.setDevice(this.input.lastDevice);
       this.hud.update(s, dt);

@@ -119,6 +119,10 @@ export class Hud {
     this.syncDeviceLabels();
   }
 
+  setPhotoHidden(hidden: boolean): void {
+    this.element.classList.toggle('is-photo-hidden', hidden);
+  }
+
   show(on: boolean): void {
     this.element.classList.toggle('is-active', on);
     this.results.hide();

@@ -3,6 +3,7 @@ import { createOrnamentRule } from './ornament';
 
 export interface PauseCallbacks {
   onResume: () => void;
+  onOpenPhoto: () => void;
   onRestart: () => void;
   onOpenSettings: () => void;
   onQuitToTitle: () => void;
@@ -34,9 +35,10 @@ export class PauseScreen {
 
     this.menuButtons = [
       this.makeMenuBtn(0, () => this.callbacks.onResume()),
-      this.makeMenuBtn(1, () => this.callbacks.onRestart()),
-      this.makeMenuBtn(2, () => this.callbacks.onOpenSettings()),
-      this.makeMenuBtn(3, () => this.callbacks.onQuitToTitle()),
+      this.makeMenuBtn(1, () => this.callbacks.onOpenPhoto()),
+      this.makeMenuBtn(2, () => this.callbacks.onRestart()),
+      this.makeMenuBtn(3, () => this.callbacks.onOpenSettings()),
+      this.makeMenuBtn(4, () => this.callbacks.onQuitToTitle()),
     ];
     menu.append(...this.menuButtons);
     top.append(this.titleEl, createOrnamentRule(), menu);
@@ -55,9 +57,10 @@ export class PauseScreen {
   setCopy(copy: Copy): void {
     this.titleEl.textContent = copy.pauseTitle;
     this.menuButtons[0]!.textContent = copy.resume;
-    this.menuButtons[1]!.textContent = copy.restart;
-    this.menuButtons[2]!.textContent = copy.settings;
-    this.menuButtons[3]!.textContent = copy.quitToTitle;
+    this.menuButtons[1]!.textContent = copy.photoMode;
+    this.menuButtons[2]!.textContent = copy.restart;
+    this.menuButtons[3]!.textContent = copy.settings;
+    this.menuButtons[4]!.textContent = copy.quitToTitle;
     this.legendEl.textContent = copy.keyHintsTitle;
   }
 

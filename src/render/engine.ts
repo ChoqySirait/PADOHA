@@ -204,7 +204,7 @@ export class RenderEngine {
     if (this.adaptive.recordFrame(frameMs)) this.applyValues(this.adaptive.applyToValues());
   }
 
-  render(alpha: number, dt: number): void {
+  render(alpha: number, dt: number, cameraDt = dt): void {
     if (this.contextLost) return;
     const s = this.session;
     const flying = s.phase !== 'idle';
@@ -237,7 +237,7 @@ export class RenderEngine {
     } else if (this.land.shore > 0) {
       this.setIslandRise(0);
     }
-    this.cameraRig.update(dt, s, this.birdPos, s.time, this.effects.shake);
+    this.cameraRig.update(cameraDt, s, this.birdPos, s.time, dt > 0 ? this.effects.shake : 0, dt > 0);
     this.effects.update(dt, s, this.dragon, this.cameraRig.camera.position, s.phase === 'playing' || s.phase === 'won');
 
     this.renderer.info.reset();
@@ -254,6 +254,15 @@ export class RenderEngine {
       this.mirror.render(this.renderer, this.scene, this.cameraRig.camera, this.hidden, this.shared);
     }
     this.post.render(dt);
+  }
+
+  capturePng(onBlob: (blob: Blob | null) => void): void {
+    if (this.contextLost) {
+      onBlob(null);
+      return;
+    }
+    this.render(1, 0, 0);
+    this.canvas.toBlob(onBlob, 'image/png');
   }
 
   resize(): void {

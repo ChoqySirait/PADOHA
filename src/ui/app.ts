@@ -6,16 +6,18 @@ import { Director } from '../core/director';
 import { AboutScreen } from './about';
 import { LoadingVeil } from './loading';
 import { PauseScreen } from './pause';
+import { PhotoMode } from './photo';
 import { SettingsMenu } from './settings-menu';
 import { TitleScreen } from './title';
 
-export type ScreenMode = 'title' | 'settings' | 'about' | 'play' | 'pause';
+export type ScreenMode = 'title' | 'settings' | 'about' | 'play' | 'pause' | 'photo';
 
 export class AppShell {
   private readonly root: HTMLDivElement;
   private readonly loading: LoadingVeil;
   private readonly title: TitleScreen;
   private readonly pause: PauseScreen;
+  private readonly photo: PhotoMode;
   private readonly settings: SettingsMenu;
   private readonly about: AboutScreen;
   private readonly playHint: HTMLButtonElement;
@@ -46,9 +48,18 @@ export class AppShell {
 
     this.pause = new PauseScreen(copy, {
       onResume: () => this.resumeGame(),
+      onOpenPhoto: () => this.openPhoto(),
       onRestart: () => this.startGame(),
       onOpenSettings: () => this.openSettings('pause'),
       onQuitToTitle: () => this.quitToTitle(),
+    });
+
+    this.photo = new PhotoMode(copy, {
+      onOrbit: (dYaw, dPitch) => this.director.orbitPhoto(dYaw, dPitch),
+      onZoom: (delta) => this.director.zoomPhoto(delta),
+      onPan: (right, forward, dt) => this.director.panPhoto(right, forward, dt),
+      onCapture: (done) => this.director.capturePhoto(done),
+      onClose: () => this.closePhoto(),
     });
 
     this.settings = new SettingsMenu(
@@ -74,7 +85,7 @@ export class AppShell {
     this.statusBanner.className = 'status-banner is-hidden';
     this.statusBanner.textContent = copy.contextLost;
 
-    this.root.append(this.title.element, this.pause.element, this.settings.element, this.about.element);
+    this.root.append(this.title.element, this.pause.element, this.photo.element, this.settings.element, this.about.element);
     document.body.append(
       this.director.hud.element,
       this.director.touch.element,
@@ -107,10 +118,15 @@ export class AppShell {
     this.statusBanner.classList.toggle('is-hidden', !lost);
   }
 
+  tick(dt: number): void {
+    if (this.mode === 'photo') this.photo.update(dt);
+  }
+
   setMode(next: ScreenMode): void {
     this.mode = next;
     this.title.hide();
     this.pause.hide();
+    this.photo.hide();
     this.settings.hide();
     this.about.hide();
     this.playHint.classList.toggle('is-active', next === 'play');
@@ -120,6 +136,8 @@ export class AppShell {
       this.title.show();
     } else if (next === 'pause') {
       this.pause.show();
+    } else if (next === 'photo') {
+      this.photo.show();
     } else if (next === 'settings') {
       this.settings.show();
     } else if (next === 'about') {
@@ -133,6 +151,7 @@ export class AppShell {
     window.removeEventListener('keydown', this.handleKeyDown);
     window.removeEventListener('blur', this.handleWindowBlur);
     document.removeEventListener('fullscreenchange', this.handleFullscreenChange);
+    this.photo.dispose();
     this.root.remove();
     this.playHint.remove();
     this.loading.element.remove();
@@ -166,6 +185,16 @@ export class AppShell {
     this.setMode('title');
   }
 
+  private openPhoto(): void {
+    this.director.enterPhotoMode();
+    this.setMode('photo');
+  }
+
+  private closePhoto(): void {
+    this.director.exitPhotoMode();
+    this.setMode('pause');
+  }
+
   private openSettings(returnTo: 'title' | 'pause'): void {
     this.settingsReturn = returnTo;
     this.setMode('settings');
@@ -186,6 +215,7 @@ export class AppShell {
     this.loading.setCopy(copy);
     this.title.setCopy(copy, Boolean(document.fullscreenElement));
     this.pause.setCopy(copy);
+    this.photo.setCopy(copy);
     this.settings.sync();
     this.about.setCopy(copy);
     this.playHintText.textContent = copy.playHint;
@@ -224,7 +254,7 @@ export class AppShell {
         return;
       }
     }
-    if (this.mode !== 'play') {
+    if (this.mode !== 'play' && this.mode !== 'photo') {
       if (event.key.startsWith('Arrow') || event.key === 'Tab') this.director.ui('move');
       else if (event.key === 'Enter' || event.key === 'Escape' || event.key === ' ') this.director.ui('select');
     }
@@ -232,6 +262,8 @@ export class AppShell {
       this.title.handleKey(event);
     } else if (this.mode === 'pause') {
       this.pause.handleKey(event);
+    } else if (this.mode === 'photo') {
+      this.photo.handleKey(event);
     } else if (this.mode === 'settings') {
       this.settings.handleKey(event);
     } else if (this.mode === 'about') {

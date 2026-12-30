@@ -81,6 +81,11 @@ export interface Copy {
   readonly playHint: string;
   readonly pauseTitle: string;
   readonly resume: string;
+  readonly photoMode: string;
+  readonly photoSave: string;
+  readonly photoSaved: string;
+  readonly photoToggleBar: string;
+  readonly photoBack: string;
   readonly restart: string;
   readonly quitToTitle: string;
   readonly contextLost: string;
@@ -139,6 +144,11 @@ const ID_COPY: Copy = {
   playHint: 'Jeda',
   pauseTitle: 'Jeda',
   resume: 'Lanjut',
+  photoMode: 'Foto',
+  photoSave: 'Simpan',
+  photoSaved: 'Tersimpan',
+  photoToggleBar: 'Sembunyikan baris',
+  photoBack: 'Kembali',
   restart: 'Ulangi',
   quitToTitle: 'Keluar ke judul',
   contextLost: 'Konteks grafis terputus. Menunggu pemulihan.',
@@ -326,6 +336,11 @@ const EN_COPY: Copy = {
   playHint: 'Pause',
   pauseTitle: 'Paused',
   resume: 'Resume',
+  photoMode: 'Photo',
+  photoSave: 'Save',
+  photoSaved: 'Saved',
+  photoToggleBar: 'Hide bar',
+  photoBack: 'Back',
   restart: 'Restart',
   quitToTitle: 'Quit to title',
   contextLost: 'Graphics context lost. Waiting for recovery.',

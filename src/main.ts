@@ -28,7 +28,9 @@ if (!isWebGL2Available(canvas)) {
   const loop = new GameLoop({
     step: (dt) => director.step(dt),
     render: (alpha, _time, frameMs) => {
-      director.frame(alpha, Math.min(frameMs / 1000, 0.05));
+      const frameDt = Math.min(frameMs / 1000, 0.05);
+      app.tick(frameDt);
+      director.frame(alpha, frameDt);
       engine.measure(frameMs);
       if (debug) {
         const s = director.session;
