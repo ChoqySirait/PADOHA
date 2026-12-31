@@ -53,7 +53,6 @@ TypeScript, Three.js (WebGL2), postprocessing, Vite, Vitest. Seluruh bentuk dibu
 ## Dokumen
 
 - [Rancangan game](docs/GDD.md)
-- [Aturan kerja agen](AGENTS.md)
 
 ## Tentang ceritanya
 
