@@ -28,7 +28,7 @@ export class AboutScreen {
     this.creditLabelEl.className = 'credit-label';
     const creditName = document.createElement('div');
     creditName.className = 'credit-name';
-    creditName.textContent = 'Immanuel Tambunan';
+    creditName.textContent = 'Choqy Sirait';
     credit.append(this.creditLabelEl, creditName);
 
     this.backBtn = document.createElement('button');
