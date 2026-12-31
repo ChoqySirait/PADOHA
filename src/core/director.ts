@@ -441,7 +441,7 @@ export class Director {
     const hideDist = isIsland ? 14 : 25;
     const hide = !offscreen && (s.flight.orbiting || dist < hideDist);
     const danger = offscreen && (s.dragon.state === 'aim' || s.dragon.state === 'slam');
-    this.hud.setMarker(!hide, sx, Math.min(sy, h * 0.78), dist, isKnot, offscreen, angle, danger);
+    this.hud.setMarker(!hide, sx, Math.min(sy, h * 0.72), dist, isKnot, offscreen, angle, danger);
   }
 
   private calloutNearBird(kind: 'perfect' | 'nearMiss' | 'slip'): void {

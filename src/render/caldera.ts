@@ -130,6 +130,7 @@ export class CalderaRing {
     this.geometry = buildCalderaGeometry(segments);
     this.material = this.buildMaterial(fbmOctaves);
     this.mesh = new Mesh(this.geometry, this.material);
+    this.mesh.renderOrder = 4;
     this.scene.add(this.mesh);
   }
 

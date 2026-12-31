@@ -57,6 +57,8 @@ export class SkyDome {
     this.geometry = new SphereGeometry(2000, 32, 24);
     this.material = this.buildMaterial(fbmOctaves);
     this.mesh = new Mesh(this.geometry, this.material);
+    // Langit paling akhir: hanya piksel yang benar-benar terlihat yang dihitung.
+    this.mesh.renderOrder = 5;
     this.scene.add(this.mesh);
   }
 

@@ -113,6 +113,12 @@ export const BLOOM_CONFIG: Readonly<Record<BloomLevel, BloomConfig>> = {
 
 export const ADAPTIVE_WINDOW_FRAMES = 90;
 export const ADAPTIVE_DOWNGRADE_P95_MS = 24;
+/** Kalau 90 frame terlalu lama terkumpul, nilai lebih awal setelah selang ini. */
+export const ADAPTIVE_WINDOW_MS = 3100;
+/** Di atas ini permainan tersendat berat: turun dua tingkat sekaligus. */
+export const ADAPTIVE_SEVERE_MS = 60;
+/** Waktu render sasaran saat uji kecepatan ketika memuat (60 FPS dengan ruang napas). */
+export const BENCH_TARGET_MS = 13;
 
 export const ADAPTIVE_LADDER: readonly AdaptiveStep[] = [
   { label: 'dpr-1.5', maxDpr: 1.5, renderScale: 1.0, waterDetail: 'high', dragonDetail: 'high', bloom: 'high', antialias: 'smaa-medium', reflections: true },
@@ -123,6 +129,8 @@ export const ADAPTIVE_LADDER: readonly AdaptiveStep[] = [
   { label: 'water-low', maxDpr: 0.8, renderScale: 1.0, waterDetail: 'low', dragonDetail: 'medium', bloom: 'low', antialias: 'smaa-low', reflections: false },
   { label: 'post-off', maxDpr: 0.8, renderScale: 1.0, waterDetail: 'low', dragonDetail: 'medium', bloom: 'off', antialias: 'off', reflections: false },
   { label: 'dragon-low', maxDpr: 0.8, renderScale: 1.0, waterDetail: 'low', dragonDetail: 'low', bloom: 'off', antialias: 'off', reflections: false },
+  { label: 'dpr-0.65', maxDpr: 0.65, renderScale: 1.0, waterDetail: 'low', dragonDetail: 'low', bloom: 'off', antialias: 'off', reflections: false },
+  { label: 'dpr-0.5', maxDpr: 0.5, renderScale: 1.0, waterDetail: 'low', dragonDetail: 'low', bloom: 'off', antialias: 'off', reflections: false },
 ];
 
 export const BRIGHTNESS_MIN = 0.6;

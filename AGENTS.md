@@ -48,6 +48,7 @@ Satu game 3D web berdurasi 8-10 menit yang terasa seperti karya studio kecil. Se
 - `boatPosition(i, time, storm, out)` di `src/game/boats.ts`: letak perahu ke-i, logika murni. `engine.setLantern(i, 0..1)`: lentera perahu itu padam atau menyala.
 - `engine.effects.magmaColumn(dt, x, z, grow, erupt)`: dipanggil setiap frame. `erupt = false` dengan `grow` 0..1 = tanda di permukaan; `erupt = true` = tiang magma setinggi sekitar 45 m.
 - `session.geysers`: pengelola 2 semburan magma Babak 3 (`src/game/geysers.ts`, angka `GEYSER` di `src/config/tuning.ts`).
+- Preset Otomatis diukur saat memuat (`RenderEngine.calibrate`) dan turun sendiri saat bermain (`src/core/adaptive.ts`). Tekstur kerak lava dan noise dihitung sekali di `textures.ts`; jangan kembalikan perhitungan per piksel di shader air.
 - `session.retryAct(babak)`: mengulang babak tanpa menghilangkan ikatan yang sudah terkunci.
 
 ## Bagian yang sudah disetel, jangan ditulis ulang

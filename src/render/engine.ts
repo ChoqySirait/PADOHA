@@ -185,11 +185,33 @@ export class RenderEngine {
     await this.renderer.compileAsync(this.scene, this.cameraRig.camera);
     await onProgress?.('frame');
     this.render(1, 1 / 60);
+    this.calibrate();
     this.shared.uMagma.value = 0;
     this.rain.update(0);
     this.land.setRise(0);
     this.gates.setWarmup(false);
     await onProgress?.('done');
+  }
+
+  /**
+   * Preset Otomatis: ukur beberapa frame sungguhan pada adegan terberat, lalu pilih tingkat awal.
+   * readPixels memaksa GPU selesai, jadi waktunya nyata dan bukan sekadar waktu mengirim perintah.
+   */
+  private calibrate(): void {
+    if (this.settings.preset !== 'auto') return;
+    const gl = this.renderer.getContext();
+    const px = new Uint8Array(4);
+    const timed = (): number => {
+      const t = performance.now();
+      this.render(1, 0);
+      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      return performance.now() - t;
+    };
+    for (let pass = 0; pass < 6; pass++) {
+      timed();
+      if (!this.adaptive.calibrate(Math.min(timed(), timed(), timed()))) break;
+      this.applyValues(this.adaptive.applyToValues());
+    }
   }
 
   applySettings(settings: AppSettings): void {
@@ -252,7 +274,8 @@ export class RenderEngine {
       this.effectiveWaterRefl = wantRefl;
       this.water.applyDetail(WATER_DETAIL_CONFIG[this.values.waterDetail], wantRefl);
     }
-    const skipMirror = (isLow || isMed) && this.frameIndex % 2 === 1;
+    // Kerak lava hampir tidak memantul, jadi pantulan tidak perlu digambar ulang di Babak 3.
+    const skipMirror = this.shared.uMagma.value > 0.97 || ((isLow || isMed) && this.frameIndex % 2 === 1);
     if (wantRefl && !skipMirror) {
       this.mirror.render(this.renderer, this.scene, this.cameraRig.camera, this.hidden, this.shared);
     }
